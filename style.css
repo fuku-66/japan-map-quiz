@@ -853,3 +853,71 @@ details p { margin: 10px 0 0 }
 .bar-cell b { position: absolute; right: -5em; text-align: right; color: #133447 }
 
 .city.west span { left: auto; right: 10px }
+
+/* Climate questions use the same letter on the map and the answer button. */
+.reading-map .atlas::before {
+  content: "↑ 北"; position: absolute; top: 10px; left: 10px; z-index: 780;
+  border: 1px solid #b6cbd4; padding: 3px 9px; border-radius: 8px;
+  color: #173f54; font-size: 13px; background: #fffffff2; font-weight: 800; pointer-events: none;
+}
+.reading-map .leaflet-tile-pane { filter: saturate(.72) }
+.reading-map .geo-dot {
+  color: white; background: #105397; font: 800 19px/1 system-ui, sans-serif;
+  border: 3px solid white; border-radius: 50%; width: 40px; height: 40px;
+  position: relative; display: grid; place-items: center; pointer-events: auto;
+  box-shadow: 0 0 0 1px #10416a66, 0 2px 7px #0c335a4a;
+}
+.geo-dot small {
+  position: absolute; top: 36px; left: 50%; transform: translateX(-50%); white-space: nowrap;
+  background: white; color: #133550; box-shadow: 0 1px 5px #00335642;
+  font-size: 13px; font-weight: 800; border-radius: 6px; padding: 4px 6px; line-height: 1.15;
+}
+.geo-dot.miss, [data-stage="answer"] .geo-dot:not(.hit) { background: #526877 }
+.geo-dot.hit { background: #007363; box-shadow: 0 0 0 4px #007363, 0 0 0 7px #ffffffde }
+.geo-dot.miss::after,.geo-dot.hit::after {
+  position: absolute; content: "×"; background: #af3821; border: 2px solid white; display: grid;
+  place-items: center; width: 19px; height: 19px; top: -9px; right: -11px; font-size: 15px; border-radius: 50%;
+}
+.geo-dot.hit::after { content: "✓"; background: #007363 }
+.geo-legend { margin-top: 16px; padding: 10px 14px; color: #23547c; background: #e8f3fa; border-radius: 10px; font-size: 15px; font-weight: 700 }
+.geo-guide { color: var(--soft); font-size: 14px; margin-top: 24px }
+.reading-map .options { grid-template-columns: repeat(3, 1fr); margin-top: 9px }
+.reading-map .choice { justify-content: center; gap: 8px; padding-inline: 5px }
+.reading-map .choice span { background: #105397; color: white; border-radius: 50% }
+.reading-map .choice:disabled span { background: #526877 }
+.map-key { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0 20px }
+.map-key span { padding: 5px 10px; font-weight: 700; font-size: 14px; background: #e8eff4; border-radius: 7px }
+.map-key .right-place { background: #d9f3e8; color: #006252 }
+@media (hover:hover) {
+  .geo-dot:enabled:hover { background: #0a7063; outline: 3px solid #0a7063 }
+}
+@media (max-width: 920px) and (min-height: 511px), (orientation:portrait) {
+  .quiz-shell.reading-map { grid-template-rows: clamp(245px, 37dvh, 390px) minmax(0,1fr) }
+}
+@media (max-width: 600px) {
+  .reading-map .options { gap: 6px }
+  .reading-map .choice { gap: 4px; font-size: 14px }
+  .reading-map .question { font-size: 19px; line-height: 1.45 }
+  .geo-legend { margin-top: 10px; font-size: 13px; padding: 8px 10px }
+  .geo-guide { font-size: 13px; margin-top: 11px }
+  .reading-map .status { margin: 0 0 9px }
+  .reading-map .kind { margin-bottom: 5px }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  .quiz-shell.reading-map { grid-template-columns: 45% minmax(0,1fr) }
+  .reading-map .map-note { top: auto; bottom: 2px; max-width: none }
+}
+@media (max-width: 380px), (max-height: 530px) {
+  .reading-map .geo-station { display: grid; place-items: center }
+  .reading-map .geo-dot { width: 33px; height: 33px; font-size: 16px; border-width: 2px }
+  .reading-map .geo-dot::before { content: ""; position: absolute; inset: -6px }
+  .reading-map .geo-dot small { top: 30px; font-size: 12px; padding: 3px 4px }
+  .reading-map .map-home { font-size: 11px; top: 4px; right: 4px; padding: 5px 9px }
+  .reading-map .quiz-panel { padding-block: 7px 12px }
+  .reading-map .question { font-size: 17px; line-height: 1.4 }
+  .reading-map .toolbar button { min-height: 31px }
+  .reading-map .geo-guide { margin-top: 5px }
+  .reading-map .geo-legend { margin-top: 7px; padding: 6px 9px; font-size: 12px }
+  .reading-map .options { margin-top: 6px }
+  .reading-map .choice { min-height: 44px; padding-block: 4px }
+}
