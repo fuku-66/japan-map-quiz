@@ -1,283 +1,294 @@
-const CHOICE_LABELS = ["A", "B", "C"];
-const panel = document.querySelector("#quiz-panel");
-const content = document.querySelector("#panel-content");
-
-let courses = [];
-let selectedCourse = null;
-let questions = [];
-let stage = "select";
-let questionIndex = 0;
-let score = 0;
-let answeredCorrectly = false;
-let marker = null;
-
-const map = L.map("map", {
-  center: [36.4, 137.6],
-  zoom: 5,
-  zoomControl: true,
-  scrollWheelZoom: true,
-  minZoom: 4,
-  maxZoom: 18,
-});
-
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19,
-  attribution:
-    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-}).addTo(map);
-
-function shuffleQuestions(source) {
-  const shuffled = [...source];
-  for (let index = shuffled.length - 1; index > 0; index -= 1) {
-    const randomIndex = Math.floor(Math.random() * (index + 1));
-    [shuffled[index], shuffled[randomIndex]] = [
-      shuffled[randomIndex],
-      shuffled[index],
-    ];
-  }
-  return shuffled;
-}
-
-function getQuestion() {
-  return (
-    questions[questionIndex] ??
-    selectedCourse?.questions[0] ??
-    courses[0]?.questions[0]
-  );
-}
-
-function updateMap() {
-  marker?.remove();
-  marker = null;
-
-  const question = getQuestion();
-  if (!question || stage === "select" || stage === "goal") {
-    map.flyTo([36.4, 137.6], 5, { duration: 1.3 });
-    return;
-  }
-
-  if (stage === "question") {
-    const [lat, lng, zoom] = question.questionView;
-    map.flyTo([lat, lng], zoom, { duration: 1.35 });
-    return;
-  }
-
-  if (stage === "correct") {
-    const [lat, lng, zoom] = question.answerView;
-    map.flyTo([lat, lng], zoom, { duration: 1.8 });
-    const icon = L.divIcon({
-      className: "answer-marker",
-      html: '<div class="answer-pin"><span>✓</span></div>',
-      iconSize: [42, 42],
-      iconAnchor: [21, 40],
-    });
-    marker = L.marker([lat, lng], { icon }).addTo(map);
-  }
-}
-
-function startCourse(course) {
-  selectedCourse = course;
-  questions = shuffleQuestions(course.questions);
-  questionIndex = 0;
-  score = 0;
-  answeredCorrectly = false;
-  stage = "question";
-  render();
-}
-
-function returnToCourses() {
-  selectedCourse = null;
-  questions = [];
-  questionIndex = 0;
-  score = 0;
-  answeredCorrectly = false;
-  stage = "select";
-  render();
-}
-
-function render() {
-  const question = getQuestion();
-  const totalQuestions = questions.length || selectedCourse?.questions.length || 0;
-  const progress =
-    totalQuestions > 0 ? ((questionIndex + 1) / totalQuestions) * 100 : 0;
-
-  panel.className =
-    stage === "select"
-      ? "quiz-panel panel-center panel-wide"
-      : stage === "goal"
-        ? "quiz-panel panel-center"
-        : "quiz-panel";
-  panel.style.setProperty(
-    "--course-accent",
-    selectedCourse?.accent ?? "#1769aa",
-  );
-
-  if (stage === "select") {
-    const total = courses.reduce(
-      (count, course) => count + course.questions.length,
-      0,
-    );
-    content.innerHTML = `
-      <div class="eyebrow-row">
-        <span class="grade-pill">小学6年生向け</span>
-        <span class="score-pill">${courses.length}コース・全${total}問</span>
-      </div>
-      <h1 class="hero-title">
-        <span>好きなテーマで日本を旅しよう</span>
-        日本ぐるっと！<br>地図クイズ
-      </h1>
-      <p class="hero-lead course-lead">
-        コースを選ぶと問題をランダム順に出題。答えの場所まで地図がひとっ飛びします。
-      </p>
-      <div class="course-grid" aria-label="クイズコース">
-        ${courses
-          .map(
-            (course) => `
-              <button class="course-card" data-course="${course.id}" style="--card-accent:${course.accent}">
-                <span class="course-icon" aria-hidden="true">${course.icon}</span>
-                <span class="course-copy">
-                  <strong>${course.title}</strong>
-                  <span>${course.description}</span>
-                </span>
-                <span class="course-count">${course.questions.length}問</span>
-              </button>
-            `,
-          )
-          .join("")}
-      </div>
-      <p class="random-note">↻ 問題の順番は毎回変わります</p>
-    `;
-  } else if (stage === "question") {
-    content.innerHTML = `
-      <div class="course-toolbar">
-        <button class="text-button" data-action="courses">‹ コース選択</button>
-        <span class="active-course">${selectedCourse.icon} ${selectedCourse.title}</span>
-      </div>
-      <div class="progress-row">
-        <span class="question-number">第${questionIndex + 1}問 / ${totalQuestions}</span>
-        <div class="progress-track" aria-hidden="true">
-          <div class="progress-fill" style="width:${progress}%"></div>
-        </div>
-        <span class="score-pill">★ ${score}</span>
-      </div>
-      <span class="category-pill">${question.category}</span>
-      <h2 class="question-title">${question.question}</h2>
-      <div class="answers">
-        ${question.choices
-          .map(
-            (choice, index) => `
-              <button class="answer-button" data-choice="${index}">
-                <span class="answer-badge">${CHOICE_LABELS[index]}</span>
-                <span>${choice}</span>
-              </button>
-            `,
-          )
-          .join("")}
-      </div>
-    `;
-  } else if (stage === "correct") {
-    content.innerHTML = `
-      <div class="result-heading">
-        <span class="result-icon correct">✓</span>
-        <div><span class="category-pill">正解！</span><h2>よくできました</h2></div>
-      </div>
-      <div class="map-status">
-        <span class="map-status-dot"></span>地図が答えの場所へ移動しました
-      </div>
-      <p class="place-name">${question.place}</p>
-      <p class="explanation">${question.explanation}</p>
-      <button class="next-button" data-action="next">
-        ${questionIndex === questions.length - 1 ? "ゴールへ ▶" : "次の問題へ ▶"}
-      </button>
-    `;
-  } else if (stage === "wrong") {
-    content.innerHTML = `
-      <div class="result-heading">
-        <span class="result-icon wrong">!</span>
-        <div><span class="category-pill">もう一度</span><h2>おしい！</h2></div>
-      </div>
-      <p class="hint"><strong>ヒント：</strong>${question.hint}</p>
-      <button class="retry-button" data-action="retry">問題に戻る ↩</button>
-    `;
-  } else {
-    content.innerHTML = `
-      <div class="goal-copy">
-        <div class="goal-medal" aria-hidden="true">🏆</div>
-        <h1 class="hero-title">
-          <span>${selectedCourse.title}コース クリア！</span>
-          地図博士に<br>一歩近づいたね
-        </h1>
-        <p class="goal-score">${totalQuestions}問中 ${score}問 正解</p>
-        <p class="hero-lead">
-          今回と違う順番でもう一度挑戦したり、別のコースにも旅してみよう。
-        </p>
-        <div class="goal-actions">
-          <button class="primary-button" data-action="restart">同じコースに再挑戦 ↻</button>
-          <button class="secondary-button" data-action="courses">コース選択へ戻る</button>
-        </div>
-      </div>
-    `;
-  }
-
-  content.scrollTop = 0;
-  updateMap();
-}
-
-content.addEventListener("click", (event) => {
-  const button = event.target.closest("button");
-  if (!button) return;
-
-  if (button.dataset.course) {
-    const course = courses.find((item) => item.id === button.dataset.course);
-    if (course) startCourse(course);
-    return;
-  }
-
-  if (button.dataset.choice !== undefined) {
-    const choiceIndex = Number(button.dataset.choice);
-    if (choiceIndex === getQuestion().answer) {
-      if (!answeredCorrectly) score += 1;
-      answeredCorrectly = true;
-      stage = "correct";
-    } else {
-      stage = "wrong";
+// Generated from app/quiz.js, app/japan.json and public/quiz-data.json.
+(function mountQuiz(root, courses, land, L) {
+  const el = (selector) => root.querySelector(selector);
+  const panel = el(".quiz-panel");
+  const canvas = el(".map-canvas");
+  const note = el(".map-note");
+  const home = el(".map-home");
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const levelNames = { all: "すべて", basic: "小6・基本", advanced: "中学・応用" };
+  const levelOf = (q) => q.level || "basic";
+  const count = courses.reduce((n, c) => n + c.questions.length, 0);
+  const shuffleQuestions = (items) => {
+    const a = items.slice();
+    for (let i = a.length - 1; i > 0; --i) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
     }
-    render();
-    return;
+    return a;
+  };
+
+  let level = "all", short = false, stage = "select", course;
+  let deck = [], queue = [], missed = [], choices = [], wrong = [], initialMisses = [];
+  let index = 0, score = 0, review = false, revealed = false;
+  const eligible = (c) => c.questions.filter(q => level === "all" || levelOf(q) === level);
+  const current = () => queue[index];
+  const active = () => stage === "question" || stage === "answer";
+
+  // File previews work without a network. Hosted quizzes keep the detailed OSM map.
+  const map = L.map(canvas, { center: [36, 138], zoom: 5, zoomSnap: 0.25,
+    zoomControl: false, minZoom: 2.5, maxZoom: 18, attributionControl: false });
+  L.control.zoom({ position: "bottomleft", zoomInTitle: "拡大", zoomOutTitle: "縮小" }).addTo(map);
+  const attribution = L.control.attribution({ prefix: false }).addTo(map);
+  attribution.addAttribution('<a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a>');
+  map.createPane("land").style.zIndex = "150";
+  L.geoJSON(land, { interactive: false, pane: "land",
+    style: { color: "#528d81", weight: 1.15, fillColor: "#b3d8ab", fillOpacity: 1 } }).addTo(map);
+  const sites = [
+    ["札幌", 43.06, 141.35], ["仙台", 38.27, 140.87], ["東京", 35.68, 139.75],
+    ["大阪", 34.69, 135.5], ["福岡", 33.59, 130.4], ["那覇", 26.21, 127.68],
+  ];
+  const locations = [...sites, ["新潟", 37.91, 139.04], ["北海道", 43.2, 142.7],
+    ["大阪府", 34.69, 135.52], ["東京都", 35.69, 139.69], ["神奈川県", 35.44, 139.64]];
+  function makeLabels(points) {
+    return L.layerGroup(points.map(([name, lat, lng]) =>
+      L.marker([lat, lng], { keyboard: false, interactive: false, icon: L.divIcon({
+        className: "city" + (name === "神奈川県" ? " west" : ""),
+        iconSize: [8,8], html: '<span>' + esc(name) + '</span>'
+      }) })));
   }
-
-  if (button.dataset.action === "retry") {
-    stage = "question";
-    render();
-  } else if (button.dataset.action === "next") {
-    if (questionIndex === questions.length - 1) {
-      stage = "goal";
-    } else {
-      questionIndex += 1;
-      answeredCorrectly = false;
-      stage = "question";
-    }
-    render();
-  } else if (button.dataset.action === "restart") {
-    startCourse(selectedCourse);
-  } else if (button.dataset.action === "courses") {
-    returnToCourses();
-  }
-});
-
-window.addEventListener("resize", () => map.invalidateSize());
-
-content.innerHTML = '<p class="hero-lead">クイズを準備しています…</p>';
-fetch("./quiz-data.json?v=2")
-  .then((response) => {
-    if (!response.ok) throw new Error("Quiz data could not be loaded");
-    return response.json();
-  })
-  .then((data) => {
-    courses = data;
-    render();
-  })
-  .catch(() => {
-    content.innerHTML =
-      '<p class="hero-lead">クイズを読み込めませんでした。ページを再読み込みしてください。</p>';
+  const cities = makeLabels(sites);
+  let comparison;
+  const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
   });
+  let plain = location.protocol === "file:" || !navigator.onLine;
+  let marker, tileErrors = 0;
+  tiles.on("tileload", () => { tileErrors = 0; });
+  tiles.on("tileerror", () => {
+    if (++tileErrors >= 3 && map.hasLayer(tiles)) {
+      plain = true;
+      updateMap(false);
+    }
+  });
+
+  function updateMap(animate) {
+    map.invalidateSize({ pan: false });
+    map.stop();
+    marker?.remove();
+    comparison?.remove();
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const overview = !active();
+    const simple = overview || plain;
+    if (simple) tiles.remove();
+    else if (!map.hasLayer(tiles)) tiles.addTo(map);
+    if (overview && canvas.clientHeight > 265 && canvas.clientWidth > 285) cities.addTo(map);
+    else cities.remove();
+    home.hidden = overview;
+    note.textContent = simple ? "略地図・一部の島を省略" : "";
+    const goal = stage === "answer";
+    if (overview) {
+      const compact = canvas.clientHeight <= 265;
+      map.fitBounds([[24, 123.5], [45.8, 146]],
+        { padding: compact ? [8, 6] : [25, 32], animate: false });
+      return;
+    }
+    const q = current();
+    if (!goal && q.table) {
+      const points = locations.filter(([name]) => q.table.rows.some(row => row[0] === name));
+      if (points.length >= 2) {
+        comparison = makeLabels(points).addTo(map);
+        map.fitBounds(points.map(([, lat, lng]) => [lat, lng]), {
+          maxZoom: simple ? 7 : 9, padding: [Math.min(78, canvas.clientWidth / 5), 34], animate: false,
+        });
+        return;
+      }
+    }
+    const [lat, lng, zoom] = goal ? q.answerView : q.questionView;
+    const target = [lat, lng];
+    const z = simple ? Math.min(zoom, (goal ? 7.25 : 6.25) - (canvas.clientHeight < 350 ? 1 : 0)) : zoom;
+    if (animate && !reduced) map.flyTo(target, z, { duration: goal ? 0.95 : 0.65 });
+    else map.setView(target, z, { animate: false });
+    if (goal) {
+      const icon = L.divIcon({ className: "pin-wrap", html: '<span class="pin">✓</span>',
+        iconSize: [32, 32], iconAnchor: [16, 34] });
+      marker = L.marker(target, { icon, title: q.place, keyboard: false }).addTo(map);
+      marker.bindTooltip(esc(q.place), { permanent: true, direction: "bottom",
+        offset: [0, 4], className: "place-tag" });
+    }
+  }
+
+  function menu() {
+    const list = courses.filter(c => eligible(c).length);
+    const buttons = Object.entries(levelNames).map(([id, label]) =>
+      `<button data-level="${id}" aria-pressed="${level === id}">${label}</button>`).join("");
+    return `
+      <div class="headline">
+        <div class="eyebrow">小学6年生 〜 中学生<span>${list.length}コース・全${level === "all" ? count : list.reduce((n,c) => n + eligible(c).length, 0)}問</span></div>
+        <h1 tabindex="-1">日本ぐるっと！<wbr>地図クイズ</h1>
+      </div>
+      <div class="settings">
+        <div role="group" aria-label="難しさ" class="levels">${buttons}</div>
+        ${list.some(c => eligible(c).length > 5)
+          ? `<button class="toggle" data-action="short" aria-pressed="${short}"><span></span>5問練習</button>`
+          : '<span class="fixed-count">各コース5問</span>'}
+      </div>
+      <div class="section-heading"><h2>コースを選ぼう</h2>
+        <button class="mix" data-action="mix"><span aria-hidden="true">⤨</span> おまかせ5問</button>
+      </div>
+      <div class="courses">${list.map(c => {
+        const n = eligible(c).length;
+        return `<button class="course" data-course="${esc(c.id)}" style="--accent:${esc(c.accent)}">
+          <span class="icon" aria-hidden="true">${esc(c.icon)}</span>
+          <span class="course-title">${esc(c.title)}<small>${esc(c.description)}</small></span>
+          <span class="count">${short ? Math.min(5,n) : n}問</span>
+        </button>`;
+      }).join("")}</div>
+      <p class="help">${level === "advanced" ? "応用は6コース。理由や資料をもとに考えよう。" : "問題は毎回ランダム。まちがえた問題だけ、あとで復習できるよ。"}</p>`;
+  }
+
+  function tableHTML(t) {
+    if (!t) return "";
+    const cell = (value) => {
+      if (!t.barScale) return `<td>${esc(value)}</td>`;
+      const pct = 100 * Number(value) / t.barScale;
+      return `<td class="bar-cell"><div><span aria-hidden="true" style="width:${pct}%"></span><b>${esc(value)}</b></div></td>`;
+    };
+    return `<table><caption>${esc(t.caption)}</caption>
+      <thead><tr>${t.headers.map(h => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead>
+      <tbody>${t.rows.map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells.map(cell).join("")}</tr>`).join("")}</tbody>
+    </table>`;
+  }
+
+  function questionScreen() {
+    const q = current();
+    const done = stage === "answer";
+    const tip = wrong.length > 0;
+    const heading = `<div class="toolbar"><button class="back" data-action="menu">‹ コース選択</button>
+        <span>${esc(course.icon)} ${esc(course.title)}</span></div>
+      <div class="status"><b>${review ? "復習 " : ""}第${index+1}問 <small>/ ${queue.length}</small></b>
+        <progress value="${index+1}" max="${queue.length}"></progress>
+        <span>一発正解 ${score}</span></div>`;
+    if (done) {
+      const label = revealed ? "答えを確認しよう" : tip ? "解き直して正解！" : "正解！";
+      return heading + `<div class="answer-result">
+        <p class="result-label">${revealed ? "解説" : "✓ " + label}　/　${esc(q.category)}</p>
+        <h2 tabindex="-1">${esc(q.choices[q.answer])}</h2>
+        <p class="location">地図で確認　${esc(q.place)}</p>
+        <p class="explanation">${esc(q.explanation)}</p>
+        ${q.source && /^https:\/\//.test(q.source) ? `<a class="source" href="${esc(q.source)}" target="_blank" rel="noopener noreferrer">出典　${esc(q.sourceLabel)} ↗</a>` : ""}
+        <details><summary>問題${q.table ? "と資料" : ""}を見返す</summary><p>${esc(q.question)}</p>${tableHTML(q.table)}</details>
+        <button class="primary" data-action="next">${index+1 === queue.length ? "結果を見る" : "次の問題へ"}　→</button></div>`;
+    }
+    return heading + `
+      <div class="kind">${levelNames[levelOf(q)]}　/　${q.table ? "資料から考えよう" : "3つから選ぼう"}</div>
+      <h2 class="question" tabindex="-1">${esc(q.question)}</h2>
+      ${tableHTML(q.table)}
+      ${tip ? `<div class="hint" tabindex="-1"><b>おしい！ ヒント</b>　${esc(q.hint)}</div>` : ""}
+      <div class="options">${choices.map((i, order) => `<button class="choice" data-choice="${i}" ${wrong.includes(i) ? "disabled" : ""}>
+        <span>${wrong.includes(i) ? "×" : "ABC"[order]}</span>${esc(q.choices[i])}</button>`).join("")}</div>
+      ${tip ? '<button class="reveal" data-action="show">答えと解説を見る</button>' : ""}`;
+  }
+
+  function summary() {
+    const retry = review ? "今回の復習" : "最初の挑戦";
+    const solved = review ? initialMisses.length - missed.length : queue.length - score;
+    return `<div class="summary"><div class="trophy" aria-hidden="true">${missed.length ? "📖" : "🏆"}</div>
+      <p class="kind">${esc(course.title)}　/　${retry}</p>
+      <h1 tabindex="-1">${missed.length ? "よくがんばったね！" : review ? "復習クリア！" : "全問正解！"}</h1>
+      <p class="score">一発正解　<strong>${score}</strong> / ${queue.length}問</p>
+      ${review ? `<p>最初に迷った${initialMisses.length}問のうち、<br>${solved}問を復習で一発正解！</p>`
+        : missed.length ? `<p>ヒントで正解 ${solved - missed.filter(m => m.shown).length}問　解説を確認 ${missed.filter(m => m.shown).length}問</p>` : ""}
+      ${missed.length ? `<button class="primary" data-action="review">まちがえた ${missed.length}問を復習する　→</button>` : ""}
+      <button class="${missed.length ? "secondary" : "primary"}" data-action="restart">同じ問題にもう一度</button>
+      <button class="secondary" data-action="menu">コース選択へ戻る</button></div>`;
+  }
+
+  function render(focus, move = true) {
+    root.dataset.stage = stage;
+    panel.style.setProperty("--accent", course?.accent || "#14695e");
+    panel.innerHTML = '<div class="inner">' +
+      (stage === "select" ? menu() : stage === "goal" ? summary() : questionScreen()) + "</div>";
+    panel.scrollTop = 0;
+    if (move) updateMap(true);
+    if (focus) panel.querySelector(focus)?.focus({ preventScroll: true });
+  }
+
+  function nextQuestion() {
+    wrong = [];
+    revealed = false;
+    choices = shuffleQuestions([0, 1, 2]);
+    stage = "question";
+    render(".question");
+  }
+  function start(items, isReview) {
+    queue = shuffleQuestions(items);
+    review = isReview;
+    if (!review) initialMisses = [];
+    missed = [];
+    score = index = 0;
+    nextQuestion();
+  }
+  function finishQuestion(show) {
+    revealed = show;
+    if (wrong.length === 0 && !show) score++;
+    else missed.push({ q: current(), shown: show });
+    stage = "answer";
+    render("h2");
+  }
+  function click(event) {
+    const button = event.target.closest("button");
+    if (!button || button.disabled || !panel.contains(button)) return;
+    const data = button.dataset;
+    if (stage === "select") {
+      if (data.level) {
+        level = data.level;
+        render('[data-level="' + level + '"]', false);
+      } else if (data.action === "short") {
+        short = !short;
+        render('[data-action="short"]', false);
+      } else if (data.course || data.action === "mix") {
+        if (data.course) {
+          course = courses.find(c => c.id === data.course);
+          const pool = eligible(course);
+          deck = short ? shuffleQuestions(pool).slice(0, 5) : pool;
+        } else {
+          course = { title: "おまかせ5問", icon: "🎲" };
+          const pool = shuffleQuestions(courses.filter(c => eligible(c).length));
+          deck = pool.slice(0, 5).map(c => shuffleQuestions(eligible(c))[0]);
+        }
+        start(deck, false);
+      }
+    } else if (data.action === "menu") {
+      stage = "select";
+      course = null;
+      render("h1");
+    } else if (stage === "question" && data.choice !== undefined) {
+      const i = Number(data.choice);
+      if (i === current().answer) finishQuestion(false);
+      else {
+        wrong.push(i);
+        render(".hint", false);
+        panel.querySelector(".hint").scrollIntoView({ block: "nearest" });
+      }
+    } else if (stage === "question" && data.action === "show") {
+      finishQuestion(true);
+    } else if (stage === "answer" && data.action === "next") {
+      if (++index < queue.length) nextQuestion();
+      else {
+        stage = "goal";
+        if (!review) initialMisses = missed.slice();
+        render("h1");
+      }
+    } else if (stage === "goal" && data.action === "review") {
+      start(missed.map(m => m.q), true);
+    } else if (stage === "goal" && data.action === "restart") {
+      start(deck, false);
+    }
+  }
+  function recenter() { updateMap(false); }
+  const observer = new ResizeObserver(recenter);
+  observer.observe(canvas);
+  home.addEventListener("click", recenter);
+  panel.addEventListener("click", click);
+  render();
+  return () => {
+    observer.disconnect();
+    home.removeEventListener("click", recenter);
+    panel.removeEventListener("click", click);
+    map.remove();
+    panel.replaceChildren();
+  };
+})(document.querySelector(".quiz-shell"), [{"id":"climate","title":"日本の気候","icon":"🌦️","description":"季節風と地域のくらし","accent":"#2878b8","questions":[{"level":"basic","category":"冬の気候","question":"冬、日本海側に雪を降らせる季節風は、主にどの方角から吹いてくる？","choices":["南東","北西","南西"],"answer":1,"place":"越後山脈・新潟県側","explanation":"冬の季節風は、主に北西から吹くよ。冷たい風が日本海で水蒸気を取り込み、山にぶつかって上昇すると、雲ができて雪や雨を降らせるんだ。","hint":"日本海の向こうにあるユーラシア大陸から、日本へ吹く風だよ。","questionView":[37.2,138.4,5],"answerView":[37.09,139.14,8],"source":"https://www.jma.go.jp/jma/kishou/know/kisetsu_riyou/tenkou/Average_Climate_Japan.html","sourceLabel":"気象庁・日本の気候"},{"level":"basic","category":"夏の気候","question":"本州の多くの地域で、初夏に雨やくもりの日が続く時期を何という？","choices":["秋雨（あきさめ）","夕立（ゆうだち）","梅雨（つゆ）"],"answer":2,"place":"東海地方・静岡市","explanation":"初夏には、暖かく湿った空気と冷たい空気の境目に梅雨前線ができ、雨やくもりの日が続きやすいよ。","hint":"6月ごろの長雨を表す言葉だよ。","questionView":[34.8,137.2,5],"answerView":[34.975,138.38,8],"source":"https://www.jma.go.jp/jma/kishou/know/kisetsu_riyou/tenkou/gaisetu.html","sourceLabel":"気象庁・日本の天候の概説"},{"level":"basic","category":"気候区分","question":"一年を通してあたたかく、台風の影響を受けやすい地域はどれ？","choices":["沖縄県","北海道","長野県"],"answer":0,"place":"沖縄県","explanation":"沖縄県は南西諸島にあり、年間を通して気温が高い亜熱帯の気候が見られるよ。","hint":"日本列島の南西に広がる島々に注目しよう。","questionView":[27.3,127.6,5],"answerView":[26.2,127.7,8],"source":"https://www.jma.go.jp/jma/kishou/know/kisetsu_riyou/tenkou/Average_Climate_Japan.html","sourceLabel":"気象庁・日本の気候"},{"level":"basic","category":"冬の天気","question":"冬、太平洋側で晴天の日が多くなりやすいのはなぜ？","choices":["太平洋から湿った風が吹き続けるから","山を越えた空気が乾きやすいから","冬は日本の南に梅雨前線がとどまるから"],"answer":1,"place":"関東平野・埼玉県","explanation":"日本海側で雪や雨を降らせた空気は、山を越えると水蒸気が少なくなり、太平洋側で晴れやすくなるよ。","hint":"日本海側で雪を降らせた後の空気を考えよう。","questionView":[36.2,139.4,6],"answerView":[35.86,139.65,8],"source":"https://www.jma.go.jp/jma/kishou/know/kisetsu_riyou/tenkou/Average_Climate_Japan.html","sourceLabel":"気象庁・日本の気候"},{"level":"basic","category":"季節の違い","question":"次のうち、気象庁が毎年の梅雨入りと梅雨明けを発表する地域に含まれないのは？","choices":["東北北部","沖縄地方","北海道"],"answer":2,"place":"北海道・札幌市","explanation":"北海道では梅雨の時期がはっきりしないので、梅雨入りと梅雨明けは発表されないよ。初夏に雨やくもりの日が続く年もあるんだ。","hint":"本州との間に津軽海峡がある地域だよ。","questionView":[38.6,138.2,5],"answerView":[43.06,141.35,7],"source":"https://www.data.jma.go.jp/aomori/obs-fcst/faq.html","sourceLabel":"青森地方気象台・梅雨について"},{"level":"advanced","category":"季節風と農業","question":"夏、東北地方の太平洋側で「やませ」が長く吹いた。稲の生育に影響しやすい天候はどれ？","choices":["低温と日照不足","高温と乾燥","高温と強い日差し"],"answer":0,"place":"青森県・八戸市","explanation":"やませは冷たく湿った東寄りの風。長く吹くと気温が上がらず、くもりや霧の日が続くため、稲が育ちにくくなり冷害につながることがあるよ。","hint":"オホーツク海方面から、冷たい海の上を通ってくる風だよ。","questionView":[39.2,141.2,6],"answerView":[40.51,141.49,8],"source":"https://www.data.jma.go.jp/sendai/information/100th/articles/disaster_yamase.html","sourceLabel":"仙台管区気象台・やませ"},{"level":"advanced","category":"海と気象","question":"台風が近づいた湾の奥で、風と気圧の影響によって海面がふだんより高くなる現象はどれ？","choices":["津波（つなみ）","高潮（たかしお）","満潮（まんちょう）"],"answer":1,"place":"伊勢湾・名古屋港","explanation":"台風の低い気圧で海面が吸い上げられ、強い風で海水が岸に吹き寄せられると、高潮が起こるよ。満潮と重なると海面はさらに高くなるんだ。","hint":"月や太陽の引力による潮の満ち引きとは、原因が違うよ。","questionView":[34.8,136.8,7],"answerView":[35.086,136.88,9],"source":"https://www.jma.go.jp/jma/kishou/know/typhoon/4-1.html","sourceLabel":"気象庁・台風に伴う高潮"},{"level":"advanced","category":"都市の気候","question":"都市部の夜の気温が郊外より下がりにくい。建物や道路にたまった熱も一因となる現象は？","choices":["フェーン現象","エルニーニョ現象","ヒートアイランド現象"],"answer":2,"place":"東京都心","explanation":"建物や舗装面が熱をため、人工排熱も加わるため、都市中心部の気温が周辺より高くなりやすい現象だよ。","hint":"等しい気温の地点を線で結ぶと、都心が熱の島のように見えるよ。","questionView":[35.7,139.8,9],"answerView":[35.68,139.77,12],"source":"https://www.jma.go.jp/jma/kishou/know/cpdinfo/himr_faq/02/qa.html","sourceLabel":"気象庁・ヒートアイランド現象のしくみ"},{"level":"advanced","category":"瀬戸内の気候","question":"瀬戸内地方で雨が比較的少ない傾向がある主な理由はどれ？","choices":["南北の山地が湿った風をさえぎるから","海が浅く、雲ができないから","一年中、北西の季節風が吹くから"],"answer":0,"place":"瀬戸内海側・高松市","explanation":"瀬戸内地方は、中国山地や四国山地の影響で季節風による雨や雪が届きにくく、比較的雨が少ない傾向があるよ。","hint":"瀬戸内海の周りにある山地を地図で確かめよう。","questionView":[34.1,133.5,7],"answerView":[34.34,134.05,8],"source":"https://www.data.jma.go.jp/cpd/j_climate/shikoku/climate_shikoku_sub1.html","sourceLabel":"気象庁・四国の天候"},{"level":"advanced","category":"気候の変化","question":"ある地点で、気温が長い間にどう変化したかを調べたい。比べ方として適切なのはどれ？","choices":["毎年の最高気温と翌年の最低気温を比べる","数十年分の年平均気温を年代順に並べる","同じ年の夏と冬の平均気温を比べる"],"answer":1,"place":"気象庁・東京都港区","explanation":"猛暑や冷夏など年ごとの変動があるため、気候を考えるときは平年値や長期の変化を用いるよ。","hint":"季節による差と、何十年もかけて起こる変化を区別しよう。","questionView":[36.2,138,5],"answerView":[35.663,139.745,14],"source":"https://www.data.jma.go.jp/cpdinfo/temp/an_jpn.html","sourceLabel":"気象庁・日本の年平均気温"}]},{"id":"primary","title":"農林水産業","icon":"🌾","description":"田畑・森林・海の仕事","accent":"#32825a","questions":[{"category":"米づくり","level":"basic","question":"水田が広がる越後平野（えちごへいや）はどの県にある？","choices":["新潟県","長野県","山形県"],"answer":0,"place":"越後平野・新潟県","explanation":"越後平野は信濃川などがつくった広い平野で、水田が多く見られる地域だよ。川から水を引くしくみも、米づくりを支えているんだ。","hint":"日本でいちばん長い川が、日本海へ流れこむ県を探そう。","questionView":[37.4,138.8,7],"answerView":[37.72,138.96,9],"source":"https://www.pref.niigata.lg.jp/uploaded/attachment/54774.pdf#page=12","sourceLabel":"新潟県・信濃川下流（平野部）圏域"},{"category":"酪農","level":"basic","question":"広い牧草地を利用した酪農（らくのう）がさかんな地域はどこ？","choices":["沖縄県","北海道","香川県"],"answer":1,"place":"根釧台地・北海道別海町","explanation":"北海道には広い土地を生かした牧草地があり、乳牛を飼って牛乳や乳製品をつくる酪農がさかんだよ。","hint":"本州の北に広がり、根釧（こんせん）台地があるよ。","questionView":[43,143.1,6],"answerView":[43.38,144.98,9],"source":"https://www.maff.go.jp/j/nousin/sekkei/museum/m_siki/08_tomamae/index.html","sourceLabel":"農林水産省・風のまち とままえ"},{"category":"果樹栽培","level":"basic","question":"りんごの栽培でよく知られる県はどこ？","choices":["高知県","佐賀県","青森県"],"answer":2,"place":"津軽平野・青森県","explanation":"青森県の津軽地方は、りんごの産地としてよく知られているよ。りんごづくりには、季節ごとの気温や日当たりなどの条件が関係しているんだ。","hint":"本州のいちばん北にある県だよ。","questionView":[40.65,140.5,7],"answerView":[40.62,140.46,9],"source":"https://www.maff.go.jp/tohoku/monosiritai/syokutaku/ringo.html","sourceLabel":"農林水産省東北農政局・りんご"},{"category":"養殖業","level":"basic","question":"宮島（みやじま）の沖で養殖され、広島の冬の味覚として知られる貝はどれ？","choices":["かき","ほたて","あわび"],"answer":0,"place":"宮島沖・広島県廿日市市","explanation":"宮島沖では、かきの養殖が行われているよ。広島湾は島や岬に囲まれ、波が静かで潮の流れも適度なため、かきが育ちやすい条件がそろっているんだ。","hint":"広島の冬の食べ物として知られ、『海のミルク』ともよばれるよ。","questionView":[34.2,132.2,8],"answerView":[34.3,132.32,10],"source":"https://www.city.hatsukaichi.hiroshima.jp/soshiki/29/12450.html","sourceLabel":"広島県廿日市市・冬の味覚 かき"},{"category":"林業","level":"basic","question":"木を植え、育て、木材として利用する産業を何という？","choices":["鉱業","林業","商業"],"answer":1,"place":"吉野林業地・奈良県","explanation":"林業では、森林を育てながら木材を生産するよ。森林は木材を生み出すだけでなく、水をたくわえたり土砂災害を防いだりする役割もあるんだ。","hint":"森林とかかわる仕事の名前を考えよう。","questionView":[34.25,135.9,8],"answerView":[34.37,135.91,9],"source":"https://www.rinya.maff.go.jp/j/keikaku/tamenteki/","sourceLabel":"林野庁・森林の有する多面的機能"},{"category":"高原野菜","level":"advanced","question":"群馬県嬬恋村（つまごいむら）で、夏から秋にキャベツ栽培がさかんな主な理由はどれ？","choices":["一年中、強い季節風が吹くから","大きな三角州があるから","高原の冷涼な気候を生かせるから"],"answer":2,"place":"嬬恋村・群馬県","explanation":"嬬恋村は高原にあり、夏でも比較的涼しい気候を生かして夏秋キャベツを栽培しているよ。地域の気候に合わせた農業の例だね。","hint":"キャベツは、暑さが厳しい時期より涼しい条件を好む野菜だよ。","questionView":[36.55,138.45,8],"answerView":[36.51,138.53,10],"source":"https://www.maff.go.jp/j/nousin/sekkei/museum/m_siki/20_tumago/index.html","sourceLabel":"農林水産省・豊かな明日へ キャベツの絨毯"},{"category":"農業用水","level":"advanced","question":"雨の少ない地域で、田植えのときに不足しがちな水を確保する工夫はどれ？","choices":["ため池の水を用水路で田に配る","田の水を抜く排水路を深くする","海からの風を防ぐ林をつくる"],"answer":0,"place":"道前平野・愛媛県","explanation":"米づくりには水の安定した確保が欠かせないよ。水路、ため池、取水施設などを整える土地改良は、地域の農業を支えているんだ。","hint":"作物を育てるために必要な水を、どこからどう届けるか考えよう。","questionView":[33.95,133.05,8],"answerView":[33.92,133.09,10],"source":"https://www.maff.go.jp/chushi/kj/dozen/each/shizen.html","sourceLabel":"農林水産省中国四国農政局・道前平野の自然、農業"},{"category":"森林と水産業","level":"advanced","question":"山の森林を守ると、川の下流や河口の水のにごりを抑えられるのはなぜ？","choices":["木の葉が川の流れを速め、河口を深くする","根が土を支え、大量の土砂が海に流れ込むのを抑える","木の根が海水を吸い、河口の塩分を下げる"],"answer":1,"place":"北上川流域・岩手県","explanation":"木の根が土を支え、落ち葉などが雨の勢いを弱める。山の土が流れ出にくくなり、川や海の環境を守ることにもつながるよ。","hint":"木の根や、地面をおおう落ち葉がある斜面に、雨が降ったらどうなるかな？","questionView":[39.1,141.4,7],"answerView":[39,141.35,8],"source":"https://www.rinya.maff.go.jp/hokkaido/siretoko/kyositu/kiso/tamentekikino/tamentekikino.html","sourceLabel":"北海道森林管理局・森林の多面的機能とは"},{"category":"養殖に適した海","level":"advanced","question":"広島湾でかきの養殖が行われやすい理由として最も適切なのはどれ？","choices":["湾の全体が遠浅の砂浜だから","潮の満ち引きが起こらないから","島や岬が多く、波がおだやかだから"],"answer":2,"place":"広島湾・広島県","explanation":"広島湾は島や岬に囲まれ、波が静かで潮の流れも適度なため、かきの生育に適した条件がそろっているよ。海の地形と水産業の結び付きに注目しよう。","hint":"海上で生き物を育てるには、波や潮の条件が大切だよ。","questionView":[34.2,132.2,8],"answerView":[34.32,132.39,10],"source":"https://www.city.hatsukaichi.hiroshima.jp/soshiki/29/12450.html","sourceLabel":"広島県廿日市市・冬の味覚 かき"},{"category":"地域の農業","level":"advanced","question":"鹿児島県のシラス台地で、温暖な気候と水はけのよい土を生かして栽培がさかんな作物はどれ？","choices":["さつまいも","りんご","てんさい"],"answer":0,"place":"笠野原台地・鹿児島県","explanation":"シラスは火山の噴出物が積もってできた土で、水を保ちにくい特徴があるよ。さつまいもは温暖で水はけのよい土に適し、鹿児島県でさかんに栽培されているんだ。","hint":"焼酎の原料にもなり、地中で育つ作物だよ。","questionView":[31.5,130.7,7],"answerView":[31.405,130.905,10],"source":"https://www.maff.go.jp/j/heya/kodomo_sodan/0108/03.html","sourceLabel":"農林水産省・シラス台地でさつまいもが栽培される理由"}]},{"id":"industry","title":"工業と交通","icon":"🚄","description":"工場の立地と物流","accent":"#8a5a2b","questions":[{"category":"自動車工業","level":"basic","question":"中京工業地帯で、特に自動車工業がさかんな県はどこ？","choices":["群馬県","愛知県","福岡県"],"answer":1,"place":"豊田市・愛知県","explanation":"愛知県を中心とする中京工業地帯では、自動車とその部品をつくる工場が集まっているよ。部品をつくる工場どうしのつながりも大切なんだ。","hint":"名古屋市がある県を探そう。","questionView":[35,137,8],"answerView":[35.08,137.16,10],"source":"https://www.aichinow.pref.aichi.jp/educations/about/","sourceLabel":"愛知県公式観光サイト・愛知の産業"},{"category":"新幹線","level":"basic","question":"東京駅と新大阪駅を結ぶ新幹線はどれ？","choices":["北海道新幹線","北陸新幹線","東海道新幹線"],"answer":2,"place":"東海道新幹線・名古屋駅","explanation":"東海道新幹線は、東京・名古屋・京都・新大阪を結ぶ大切な交通路だよ。人の移動だけでなく、地域どうしの結び付きにも関わっているんだ。","hint":"東京から太平洋側を通り、名古屋や京都を経由する路線だよ。","questionView":[35.2,137.8,6],"answerView":[35.17,136.882,10],"source":"https://company.jr-central.co.jp/_assets_company/_pdf/ir/library/factsheets/factsheets2026-02-01.pdf","sourceLabel":"JR東海・東海道新幹線 Fact Sheets 2026"},{"category":"鉄道と海峡","level":"basic","question":"青函（せいかん）トンネルを走る列車は、どの海峡の下を通る？","choices":["津軽海峡","関門海峡","明石海峡"],"answer":0,"place":"津軽海峡・青函トンネル","explanation":"青函トンネルは、本州の青森県と北海道を結ぶ鉄道トンネル。津軽海峡の海底の下を、北海道新幹線や貨物列車が走るよ。","hint":"青森県と北海道の間にある海峡だよ。","questionView":[40.6,140.7,6],"answerView":[41.32,140.27,9],"source":"https://www.mlit.go.jp/page/kanbo01_hy_009550.html","sourceLabel":"国土交通省・青函トンネル"},{"category":"航空交通","level":"basic","question":"成田国際空港がある県はどこ？","choices":["東京都","千葉県","茨城県"],"answer":1,"place":"成田国際空港・千葉県","explanation":"成田国際空港は千葉県にあり、日本と世界を結ぶ国際線の玄関口の一つだよ。旅客だけでなく、航空貨物の輸送にも使われているんだ。","hint":"東京の東側にある県だよ。","questionView":[35.75,140.15,8],"answerView":[35.772,140.39,12],"source":"https://www.mlit.go.jp/common/001066245.pdf","sourceLabel":"国土交通省・成田国際空港"},{"category":"工業地域","level":"basic","question":"千葉港が支える京葉（けいよう）工業地域は、どの湾に面している？","choices":["伊勢湾","大阪湾","東京湾"],"answer":2,"place":"千葉港・千葉県","explanation":"京葉工業地域は東京湾の東側に広がるよ。千葉港の周辺には製鉄所や食品工場、石油を受け入れる施設などが集まっているんだ。","hint":"「京葉」は東京都と千葉県から一文字ずつ取った名前だよ。","questionView":[35.4,139.9,7],"answerView":[35.59,140.09,10],"source":"https://www.city.chiba.jp/bayside/rekisi.html","sourceLabel":"千葉市・海辺の歴史"},{"category":"臨海工業","level":"advanced","question":"多くの製鉄所が大型船の入れる港のそばに建てられたのはなぜ？","choices":["鉄鉱石や石炭を大型船で運び入れるため","山から切り出した木材を川で運ぶため","製鉄に使う鉄鉱石を海底で掘るため"],"answer":0,"place":"和歌山下津港・和歌山市","explanation":"鉄鉱石や石炭は重く、大量に使うよ。大型船から工場の近くで荷下ろしすれば、陸上の輸送距離を短くできる。和歌山の港も、これらの原料を扱うよ。","hint":"原料の重さと、海外からどう運ぶかに注目しよう。","questionView":[34.4,135,7],"answerView":[34.244,135.124,11],"source":"https://www.pa.kkr.mlit.go.jp/wakayamaport/seibi/seibi_01.html","sourceLabel":"国土交通省・和歌山下津港"},{"category":"貨物鉄道","level":"advanced","question":"東京から福岡へ多くの荷物を送るとき、長距離の区間をトラックから貨物列車に替えると、何を減らせる？","choices":["運ぶ品物そのものの重さ","同じ重さの荷物を運ぶ際の二酸化炭素の排出量","出発地から目的地までの直線距離"],"answer":1,"place":"東京貨物ターミナル・東京都","explanation":"貨物列車なら一度に大量に運べる。長距離の区間を鉄道などに切り替えて環境への負担を小さくする取り組みを、モーダルシフトというよ。","hint":"一度に多くの荷物を運ぶと、荷物1個あたりに使うエネルギーはどうなるかな？","questionView":[35.58,139.75,9],"answerView":[35.59,139.75,11],"source":"https://www.mlit.go.jp/seisakutokatsu/content/001622306.pdf#page=6","sourceLabel":"国土交通省掲載・JR貨物の輸送の特徴"},{"category":"部品の輸送","level":"advanced","question":"自動車工場の近くに部品工場が集まると、どんな利点がある？","choices":["部品の種類を減らせる","完成した車の重量が軽くなる","必要な部品を短時間で届けられる"],"answer":2,"place":"豊田市・愛知県","explanation":"自動車づくりには多くの部品が必要だよ。組み立て工場と部品工場が近いと、部品の輸送や生産の連携を行いやすくなるんだ。","hint":"完成品をつくる工場と、部品をつくる工場の距離に注目しよう。","questionView":[35,137,8],"answerView":[35.08,137.16,10],"source":"https://global.toyota/jp/company/vision-and-philosophy/production-system/","sourceLabel":"トヨタ自動車・部品の供給と生産の仕組み"},{"category":"交通網","level":"advanced","question":"ある町で、新幹線の開通後に隣の県まで片道3時間から1時間になったとする。変化として考えやすいのは？","choices":["離れた町にも日帰りで出張しやすくなる","地図上で駅どうしの直線距離が縮む","周辺の港に大型船が入れるようになる"],"answer":0,"place":"名古屋駅・愛知県","explanation":"この例では往復の移動時間が6時間から2時間になり、現地で活動できる時間が4時間増えるよ。交通の発達は、都市間の交流を支えるんだ。","hint":"同じ日に行って帰るとき、移動だけに何時間かかるか比べよう。","questionView":[35.17,136.88,8],"answerView":[35.17,136.88,11],"source":"https://company.jr-central.co.jp/_assets_company/_pdf/ir/library/factsheets/factsheets2026-02-01.pdf","sourceLabel":"参考　JR東海・東海道新幹線の所要時間（設問は仮の例）"},{"category":"港の物流","level":"advanced","question":"世界で大きさの規格をそろえたコンテナを使う利点はどれ？","choices":["積み替えるたびに荷物を分類し直せる","箱のまま船からトラックへ積み替えられる","荷物の種類に合わせ箱の幅を自由に変えられる"],"answer":1,"place":"横浜港・神奈川県","explanation":"同じ規格のコンテナは、船からトラックや鉄道へ積み替えやすいよ。港は海上輸送と陸上輸送を結び、国内外の物流を支えているんだ。","hint":"海から陸へ、荷物を効率よく移す方法に注目しよう。","questionView":[35.35,139.65,9],"answerView":[35.45,139.65,11],"source":"https://www.mlit.go.jp/tetudo/tetudo_tk2_000018.html","sourceLabel":"国土交通省・コンテナ輸送"}]},{"id":"history","title":"日本の歴史","icon":"📜","description":"遺跡から近代まで","accent":"#8a4b14","questions":[{"level":"basic","category":"縄文時代","question":"青森県にある三内丸山遺跡（さんないまるやまいせき）から分かる、縄文時代の人々のくらしはどれ？","choices":["米を育てていた","武士が治めていた","大きなむらをつくっていた"],"answer":2,"place":"三内丸山遺跡・青森市","explanation":"三内丸山遺跡では、たて穴建物や大きなほったて柱建物などを含む大規模な集落跡が見つかっています。縄文時代に人々がむらでくらしていたことが分かります。","hint":"土器だけではなく、住まいのあとにも目を向けよう。","questionView":[40.9,140.55,6],"answerView":[40.8115,140.6956,13],"source":"https://sannaimaruyama.pref.aomori.jp/about/iseki/","sourceLabel":"青森県・三内丸山遺跡とは"},{"level":"basic","category":"江戸の貿易","question":"江戸時代、オランダ商館が置かれた出島（でじま）があるのはどの都市？","choices":["長崎市","横浜市","神戸市"],"answer":0,"place":"出島・長崎市","explanation":"出島は長崎の港につくられた人工の島。1641年にオランダ商館が平戸から移され、貿易や海外の知識を取り入れる窓口になったよ。","hint":"九州の西側にある港町を探そう。","questionView":[33.2,130.1,6],"answerView":[32.7446,129.873,14],"source":"https://nagasakidejima.jp/history/","sourceLabel":"出島公式サイト・出島の歴史"},{"level":"basic","category":"奈良時代","question":"710年に平城京（へいじょうきょう）がおかれた現在の都市はどこ？","choices":["京都市","奈良市","大阪市"],"answer":1,"place":"平城宮跡・奈良市","explanation":"710年に都が平城京へ移され、奈良時代が始まりました。平城宮跡は現在の奈良市にあります。","hint":"大仏で知られる県の県庁所在地だよ。","questionView":[34.7,135.8,8],"answerView":[34.693,135.792,13],"source":"https://www.heijo-park.jp/about/heijokyo/","sourceLabel":"国営平城宮跡歴史公園・平城京とは"},{"level":"basic","category":"鎌倉時代","question":"鎌倉に幕府を開いた人物はだれ？","choices":["平清盛（たいらのきよもり）","足利義満（あしかがよしみつ）","源頼朝（みなもとのよりとも）"],"answer":2,"place":"鎌倉・神奈川県","explanation":"源頼朝は鎌倉を拠点に武士をまとめ、12世紀の終わりごろに鎌倉幕府を開いたよ。","hint":"源平の合戦で平氏をほろぼした武士だよ。","questionView":[35.3,139.4,9],"answerView":[35.319,139.55,13],"source":"https://www.city.kamakura.kanagawa.jp/kids/jh/kjh231.html","sourceLabel":"鎌倉市・鎌倉の地形"},{"level":"basic","category":"江戸時代","question":"江戸幕府を開いた人物はだれ？","choices":["徳川家康","織田信長","坂本龍馬"],"answer":0,"place":"江戸城跡・東京都千代田区","explanation":"1603年、徳川家康が征夷大将軍に任ぜられ、江戸に幕府を開きました。","hint":"関ヶ原の戦いの後に、長く続く幕府を始めた人物だよ。","questionView":[35.65,139.72,10],"answerView":[35.685,139.753,15],"source":"https://www.edo-tokyo-museum.or.jp/s-exhibition/house-of-tokugawa/","sourceLabel":"江戸東京博物館・徳川将軍家へようこそ"},{"level":"advanced","category":"地形と歴史","question":"鎌倉の中心部は三方を山に囲まれ、南は海。武士が拠点を置くうえで、どんな利点があった？","choices":["海からの出入りを防ぎ、広い平野で馬を育てられる","陸からの侵入を防ぎやすく、船でも物を運べる","広い土地に碁盤の目のような道路を通しやすい"],"answer":1,"place":"鎌倉・由比ヶ浜","explanation":"山が続くと大勢で通れる道は限られ、敵の動きを見張りやすい。南の海は船で人や物を運ぶ道になったよ。","hint":"攻め込む人と、荷物を届ける人の両方の立場で考えよう。","questionView":[35.31,139.55,11],"answerView":[35.307,139.54,12],"source":"https://www.city.kamakura.kanagawa.jp/kids/jh/kjh231.html","sourceLabel":"鎌倉市・鎌倉の地形"},{"level":"advanced","category":"文化史","question":"京都の金閣は、1397年に足利義満（あしかがよしみつ）が造り始めた山荘にあった。どの時代を代表する建物？","choices":["奈良時代","江戸時代","室町時代"],"answer":2,"place":"金閣寺・京都市","explanation":"足利義満は室町幕府の3代将軍。京都の北山に造った山荘の金閣は、北山文化を代表する建物だよ。","hint":"建立した人物が、どの幕府の将軍だったかを手がかりにしよう。","questionView":[35.05,135.7,9],"answerView":[35.0394,135.7292,14],"source":"https://shugakuryoko.kyoto.travel/spot/359/","sourceLabel":"京都市・きょうと修学旅行ナビ 金閣寺"},{"level":"advanced","category":"時代の流れ","question":"次のうち、いちばん後に起きたできごとはどれ？","choices":["江戸幕府が開かれた","平城京がつくられた","鎌倉幕府が開かれた"],"answer":0,"place":"江戸城跡・東京都千代田区","explanation":"平城京への遷都は710年、鎌倉幕府ができたのは12世紀末。徳川家康が江戸幕府を開いたのは、その約400年後の1603年だよ。","hint":"都の政治から武士の政治へ。その後、徳川家の時代になったよ。","questionView":[35.65,139.72,10],"answerView":[35.685,139.753,15],"source":"https://www.edo-tokyo-museum.or.jp/s-exhibition/house-of-tokugawa/","sourceLabel":"江戸東京博物館・徳川将軍家へようこそ"},{"level":"advanced","category":"明治の産業","question":"1872年、政府は富岡製糸場（とみおかせいしじょう）をお手本の工場として開いた。そのねらいは？","choices":["綿花を育てる農地を全国に広げる","生糸をつくる新しい技術を全国に広める","外国からの絹織物の輸入を増やす"],"answer":1,"place":"富岡製糸場・群馬県","explanation":"生糸（きいと）は当時の大切な輸出品。富岡で機械を使った製糸を学んだ人が各地に技術を伝えたよ。産業を育てる明治政府の政策を殖産興業（しょくさんこうぎょう）というんだ。","hint":"かいこのまゆから、何を取り出す工場かな？","questionView":[36.25,138.9,7],"answerView":[36.255,138.887,14],"source":"https://www.tomioka-silk.jp/files/topics/2042_ext_01_0.pdf?disp=inline#page=2","sourceLabel":"富岡市・富岡製糸場"},{"level":"advanced","category":"戦後","question":"日本国憲法は1946年11月3日に公布され、1947年5月3日に施行された。二つの日の違いは？","choices":["草案を作り始めた日と、国会で決めた日","効力を持ち始めた日と、国民に知らせた日","国民に知らせた日と、効力を持ち始めた日"],"answer":2,"place":"国会議事堂・東京都千代田区","explanation":"公布（こうふ）は、できた憲法の内容を広く知らせること。施行（しこう）は、実際に効力を持ち始めること。日本国憲法ではその間に半年あったよ。","hint":"「公に布告する」と「実際に行う」の違いを考えよう。","questionView":[35.67,139.75,11],"answerView":[35.675,139.745,16],"source":"https://www.ndl.go.jp/constitution/etc/history.html","sourceLabel":"国立国会図書館・日本国憲法の誕生 年表"}]},{"id":"civics","title":"政治とくらし","icon":"🏛️","description":"政治の仕組みと身近な課題","accent":"#5b4bb7","questions":[{"level":"basic","category":"国会","question":"国の法律をつくる機関はどこ？","choices":["国会","内閣","裁判所"],"answer":0,"place":"国会議事堂・東京都千代田区","explanation":"国会の最も大きな仕事は法律をつくることです。国会は、予算の議決や内閣総理大臣の指名も行います。","hint":"選挙で選ばれた代表が集まり、話し合う場所だよ。","questionView":[35.67,139.75,11],"answerView":[35.675,139.745,16],"source":"https://www.shugiin.go.jp/internet/itdb_annai.nsf/html/statics/shiryo/dl-constitution.htm","sourceLabel":"衆議院・日本国憲法"},{"level":"basic","category":"内閣","question":"国の予算案を作り、国会に提出する機関はどこ？","choices":["国会","内閣","裁判所"],"answer":1,"place":"内閣総理大臣官邸・東京都","explanation":"内閣は国の予算を作成して国会に提出します。国会で議決されて、正式に使える予算になります。","hint":"予算を話し合って決める前に、案を出す機関だよ。","questionView":[35.67,139.74,11],"answerView":[35.673,139.7435,15],"source":"https://www.shugiin.go.jp/internet/itdb_annai.nsf/html/statics/shiryo/dl-constitution.htm","sourceLabel":"衆議院・日本国憲法"},{"level":"basic","category":"裁判所","question":"人々の争いごとや犯罪を、憲法や法律にもとづいて裁く機関はどこ？","choices":["国会","内閣","裁判所"],"answer":2,"place":"最高裁判所・東京都千代田区","explanation":"裁判所は司法権を担当し、憲法や法律にもとづいて人々の争いごとや犯罪を裁きます。","hint":"三権分立で、司法権を担当する機関を選ぼう。","questionView":[35.67,139.75,11],"answerView":[35.6804,139.7435,15],"source":"https://www.shugiin.go.jp/internet/itdb_annai.nsf/html/statics/shiryo/dl-constitution.htm","sourceLabel":"衆議院・日本国憲法"},{"level":"basic","category":"国会","question":"国会が衆議院と参議院の二つの議院から成り立っている仕組みを何という？","choices":["二院制","三権分立","地方自治"],"answer":0,"place":"国会議事堂・東京都千代田区","explanation":"国会は衆議院と参議院の二つの議院から成り立っています。二つの議院がそれぞれ話し合うことで、大切な決定をより慎重に行う仕組みです。","hint":"国会議事堂は、二つの議院のために左右ほぼ同じつくりだよ。","questionView":[35.67,139.75,11],"answerView":[35.675,139.745,16],"source":"https://www.sangiin.go.jp/japanese/kids/html/himitsu/index.html","sourceLabel":"参議院キッズページ・国会のひみつ"},{"level":"basic","category":"地方自治","question":"横浜市の市長を選挙で直接選ぶのはだれ？","choices":["横浜市の市会議員","横浜市の有権者（ゆうけんしゃ）","神奈川県の知事"],"answer":1,"place":"横浜市役所・神奈川県","explanation":"市長と市議会の議員は、どちらも市の有権者が直接選ぶよ。横浜市では市議会を「市会」と呼ぶんだ。","hint":"住民のうち、選挙で投票する権利のある人を何というかな？","questionView":[35.45,139.64,8],"answerView":[35.45,139.634,15],"source":"https://www.city.yokohama.lg.jp/shikai/shikumi/shigoto/shikumi12.html","sourceLabel":"横浜市・市会と市長"},{"level":"advanced","category":"国会と内閣","question":"国の予算について、内閣と国会の役割の組み合わせとして正しいものはどれ？","choices":["国会が案を作り、内閣が議決する","内閣が案を作り、裁判所が議決する","内閣が案を作り、国会が議決する"],"answer":2,"place":"国会議事堂・東京都千代田区","explanation":"国の予算は内閣が作成しますが、国会の議決にもとづかなければ使えません。役割を分けることで、一つの機関だけで決めない仕組みになっています。","hint":"予算案を最初に作る機関と、お金を使う前に決める機関を分けて考えよう。","questionView":[35.67,139.75,11],"answerView":[35.675,139.745,16],"source":"https://www.shugiin.go.jp/internet/itdb_annai.nsf/html/statics/shiryo/dl-constitution.htm","sourceLabel":"衆議院・日本国憲法"},{"level":"advanced","category":"三権分立","question":"国会、内閣、裁判所がそれぞれ役割を分担する仕組みのねらいとして最も適切なのはどれ？","choices":["権力が一か所に集中するのを防ぐ","一つの機関で素早く決定する","国と市町村の仕事を分ける"],"answer":0,"place":"国会議事堂・東京都千代田区","explanation":"国会は立法、内閣は行政、裁判所は司法を担います。権力を分け、互いに関わり合う仕組みにより、一つの機関に権力が集中することを防ぎます。","hint":"三つの機関の仕事を分けている理由を考えよう。","questionView":[35.67,139.75,11],"answerView":[35.675,139.745,16],"source":"https://www.shugiin.go.jp/internet/itdb_annai.nsf/html/statics/shiryo/dl-constitution.htm","sourceLabel":"衆議院・日本国憲法"},{"level":"advanced","category":"地方自治","question":"横浜市が市立図書館を建てるとしたら、その費用を含む市の予算案を審議し、議決する機関は？","choices":["神奈川県議会","横浜市会","国会"],"answer":1,"place":"横浜市役所・神奈川県","explanation":"市長が市の予算案を提出し、市会が内容を話し合って決めるよ。決まった予算をもとに、市長が事業を進めるんだ。","hint":"その施設を建てるのは、国・県・市のうちどこかな？","questionView":[35.45,139.64,8],"answerView":[35.45,139.634,15],"source":"https://www.city.yokohama.lg.jp/shikai/shikumi/shigoto/shikumi12.html","sourceLabel":"横浜市・市会と市長"},{"level":"advanced","category":"政治への参加","question":"有権者が国会議員を選び、その議員が国会で法律をつくる。この仕組みを何という？","choices":["直接民主制","三権分立","間接民主制（代表民主制）"],"answer":2,"place":"国会議事堂・東京都千代田区","explanation":"国民が選ぶ代表者を通じて政治に参加するのが間接民主制だよ。選挙は、意見を政治に反映させる機会の一つなんだ。","hint":"法律の一つ一つを、国民全員で直接決めているかな？","questionView":[35.67,139.75,11],"answerView":[35.675,139.745,16],"source":"https://www.shugiin.go.jp/internet/itdb_annai.nsf/html/statics/shiryo/dl-constitution.htm","sourceLabel":"衆議院・日本国憲法"},{"level":"advanced","category":"基本的人権","question":"自分の意見を新聞に書いて発表することに、最も直接関係する権利はどれ？","choices":["表現の自由","職業選択の自由","居住・移転の自由"],"answer":0,"place":"最高裁判所・東京都千代田区","explanation":"日本国憲法第21条は、言論や出版などの表現の自由を保障しているよ。権利や法律をめぐる争いを判断するのは裁判所だよ。","hint":"考えを文章や絵で人に伝える行動に注目しよう。","questionView":[35.67,139.75,11],"answerView":[35.6804,139.7435,15],"source":"https://www.shugiin.go.jp/internet/itdb_annai.nsf/html/statics/shiryo/dl-constitution.htm","sourceLabel":"衆議院・日本国憲法"}]},{"id":"data","title":"資料の読み取り","icon":"📊","description":"表や年表から考える","accent":"#7855b7","questions":[{"level":"basic","category":"降水量","question":"1月の降水量の平年値は、新潟と東京のどちらが多い？","choices":["東京","同じ","新潟"],"answer":2,"place":"新潟市","explanation":"新潟は180.9mm、東京は59.7mmなので、新潟のほうが多いと読めるよ。","hint":"1月の列だけを比べよう。","questionView":[37,138,5],"answerView":[37.9,139,8],"table":{"caption":"月降水量の平年値（1991〜2020年・mm）","headers":["地点","1月","7月"],"rows":[["新潟","180.9","222.3"],["東京","59.7","156.2"]]},"source":"https://www.data.jma.go.jp/stats/data/en/normal/normal.html","sourceLabel":"気象庁・主要地点の平年値（1991〜2020年）"},{"level":"basic","category":"人口","question":"表の3つの都道府県を、人口が多い順に並べると？","choices":["東京都 → 大阪府 → 北海道","北海道 → 大阪府 → 東京都","東京都 → 北海道 → 大阪府"],"answer":0,"place":"東京都","explanation":"表の人口は万人単位。約1,405万人の東京都に続いて、大阪府、北海道の順になるよ。","hint":"人口の数字の大きさを比べよう。","questionView":[37,138,5],"answerView":[35.68,139.77,10],"table":{"caption":"2020年国勢調査・人口（万人）","headers":["地域","人口（万人）"],"rows":[["大阪府","883.8"],["北海道","522.5"],["東京都","1404.8"]],"barScale":1500},"source":"https://www.stat.go.jp/data/kokusei/2020/kekka/pdf/outline_01.pdf#page=8","sourceLabel":"総務省統計局・2020年国勢調査（人口等基本集計）"},{"level":"basic","category":"気温","question":"表から、1月の平均気温が最も低い都市はどれ？","choices":["那覇","札幌","東京"],"answer":1,"place":"札幌市","explanation":"札幌は-3.2℃、東京は5.4℃、那覇は17.3℃。数値が小さいほど低いよ。","hint":"マイナスの数に注目しよう。","questionView":[37,138,5],"answerView":[43.1,141.4,8],"table":{"caption":"月平均気温の平年値（1991〜2020年）","headers":["地点","1月","7月"],"rows":[["札幌","−3.2℃","21.1℃"],["東京","5.4℃","25.7℃"],["那覇","17.3℃","29.1℃"]]},"source":"https://www.data.jma.go.jp/stats/data/en/normal/normal.html","sourceLabel":"気象庁・主要地点の平年値（1991〜2020年）"},{"level":"basic","category":"割合","question":"表から、東京都の人口は全国人口のおよそ何割？","choices":["約3割","約5割","約1割"],"answer":2,"place":"東京都","explanation":"東京都の人口は全国の11.1%で、およそ1割と読めるよ。","hint":"10%が何割かを思い出そう。","questionView":[37,138,5],"answerView":[35.68,139.77,10],"table":{"caption":"2020年国勢調査・人口と全国に占める割合","headers":["地域","人口（万人）","全国比"],"rows":[["東京都","1,404.8","11.1%"],["神奈川県","923.7","7.3%"],["大阪府","883.8","7.0%"]]},"source":"https://www.stat.go.jp/data/kokusei/2020/kekka/pdf/outline_01.pdf#page=8","sourceLabel":"総務省統計局・2020年国勢調査（人口等基本集計）"},{"level":"basic","category":"年表","question":"この年表の出来事で、いちばん先に起きたのはどれ？","choices":["衆議院議員総選挙","日本国憲法の公布","日本国憲法の施行"],"answer":0,"place":"国会議事堂・東京都","explanation":"年表の中では1946年4月の総選挙が最初だよ。このとき、女性も初めて衆議院議員選挙で投票できたんだ。","hint":"まず年を比べ、同じ年なら月と日を見よう。","questionView":[37,138,5],"answerView":[35.675,139.745,15],"table":{"caption":"日本国憲法ができるまで","headers":["年月日","出来事"],"rows":[["1946年4月10日","衆議院議員総選挙"],["1946年11月3日","日本国憲法の公布"],["1947年5月3日","日本国憲法の施行"]]},"source":"https://www.ndl.go.jp/constitution/etc/history.html","sourceLabel":"国立国会図書館・日本国憲法の誕生 年表"},{"level":"advanced","category":"年較差","question":"月平均気温の年較差（ねんかくさ）が最も大きい地点は？","choices":["東京","札幌","那覇"],"answer":1,"place":"札幌市","explanation":"札幌は22.3−（−3.2）で25.5℃。東京は21.5℃、那覇は11.8℃だよ。最も暑い月は札幌と東京が8月、那覇が7月なんだ。","hint":"最も暑い月から最も寒い月の値を引こう。負の数を引くときに注意！","questionView":[37,138,5],"answerView":[43.1,141.4,8],"table":{"caption":"月平均気温の平年値（1991〜2020年）","headers":["地点","最も寒い月","最も暑い月"],"rows":[["札幌","−3.2℃","22.3℃"],["東京","5.4℃","26.9℃"],["那覇","17.3℃","29.1℃"]]},"source":"https://www.data.jma.go.jp/stats/data/en/normal/normal.html","sourceLabel":"気象庁・主要地点の平年値（1991〜2020年）"},{"level":"advanced","category":"比べて考える","question":"新潟の1月の降水量は、東京の同じ月の約何倍？","choices":["約1.4倍","約2倍","約3倍"],"answer":2,"place":"新潟市","explanation":"180.9÷59.7は約3。日本海側の新潟では、冬の季節風の影響で雪や雨が多くなるよ。","hint":"180.9を59.7で割ってみよう。","questionView":[37,138,5],"answerView":[37.9,139,8],"table":{"caption":"1月の降水量の平年値（1991〜2020年）","headers":["地点","降水量（mm）"],"rows":[["新潟","180.9"],["東京","59.7"]],"barScale":200},"source":"https://www.data.jma.go.jp/stats/data/en/normal/normal.html","sourceLabel":"気象庁・主要地点の平年値（1991〜2020年）"},{"level":"advanced","category":"人口の集中","question":"表の上位8都道府県の人口と、残り39県の合計を比べると？","choices":["上位8都道府県が少し多い","残り39県が少し多い","上位8都道府県が2倍以上多い"],"answer":0,"place":"東京都","explanation":"全国から上位8都道府県の人口を引くと、残りは約6,216万人。約6,398万人の上位8都道府県に、全国の半分を少し超える人が住んでいるね。","hint":"全国の人口を半分にすると、約6,307万人だよ。","questionView":[37,138,5],"answerView":[35.68,139.77,9],"table":{"caption":"2020年国勢調査・人口の分布","headers":["地域","人口（万人）"],"rows":[["全国","12,614.6"],["上位8都道府県","6,398.4"]]},"source":"https://www.stat.go.jp/data/kokusei/2020/kekka/pdf/outline_01.pdf#page=8","sourceLabel":"総務省統計局・2020年国勢調査（人口等基本集計）"},{"level":"advanced","category":"人口の変化","question":"東京都の人口増加数は、神奈川県を約何万人上回った？","choices":["約11万人","約42万人","約64万人"],"answer":1,"place":"東京都","explanation":"増加数の列を使い、53.2万人から11.1万人を引くと42.1万人。約42万人の差だよ。","hint":"増加率の差と増加数の差は単位が違うよ。","questionView":[37,138,5],"answerView":[35.68,139.77,10],"table":{"caption":"国勢調査・2015年から2020年の人口の変化","headers":["地域","増加数","増加率"],"rows":[["東京都","53.2万人","3.9%"],["神奈川県","11.1万人","1.2%"]]},"source":"https://www.stat.go.jp/data/kokusei/2020/kekka/pdf/outline_01.pdf#page=8","sourceLabel":"総務省統計局・2020年国勢調査（人口等基本集計）"},{"level":"advanced","category":"資料の限界","question":"表だけから判断できることはどれ？","choices":["大阪府の人口密度が3つの中で最も高い","北海道から東京都への転入が最も多い","東京都の人口は大阪府と北海道の合計に近い"],"answer":2,"place":"東京都","explanation":"大阪府と北海道を足すと1,406.3万人で、東京都の1,404.8万人に近いね。人口密度には面積が、転入の比較には人の移動の資料が必要だよ。","hint":"表には面積や引っ越した人数があるかな？","questionView":[37,138,5],"answerView":[35.68,139.77,10],"table":{"caption":"2020年国勢調査 人口","headers":["都道府県","人口","全国比"],"rows":[["東京都","1,404.8万人","11.1%"],["大阪府","883.8万人","7.0%"],["北海道","522.5万人","4.1%"]]},"source":"https://www.stat.go.jp/data/kokusei/2020/kekka/pdf/outline_01.pdf#page=8","sourceLabel":"総務省統計局・2020年国勢調査（人口等基本集計）"}]},{"id":"geography","title":"日本の地理","icon":"🗾","description":"山・川・湖と日本の位置","accent":"#1769aa","questions":[{"category":"都道府県","question":"日本で、面積がいちばん大きい都道府県はどこ？","choices":["北海道","岩手県","長野県"],"answer":0,"place":"北海道","explanation":"北海道の面積は日本全体のおよそ5分の1。九州と四国を合わせたよりも広いんだよ。","hint":"日本列島のいちばん北にある、大きな島を見てみよう。","questionView":[38.5,137.5,5],"answerView":[43.45,142.65,6]},{"category":"湖","question":"日本でいちばん大きい湖、琵琶湖（びわこ）がある県はどこ？","choices":["福井県","滋賀県","三重県"],"answer":1,"place":"琵琶湖・滋賀県","explanation":"琵琶湖は滋賀県の面積のおよそ6分の1をしめる、日本最大の湖。400万年以上の歴史があるといわれているよ。","hint":"京都府の東どなりにある県だよ。","questionView":[35.15,135.8,7],"answerView":[35.275,136.1,9]},{"category":"山地・山脈","question":"富士山がまたがっている2つの県の組み合わせはどれ？","choices":["長野県と岐阜県","東京都と神奈川県","山梨県と静岡県"],"answer":2,"place":"富士山","explanation":"富士山は山梨県と静岡県にまたがる火山だよ。標高は3,776mで、日本でいちばん高い山なんだ。","hint":"富士山の北には富士五湖、南には駿河湾（するがわん）があるよ。","questionView":[35.6,138.5,7],"answerView":[35.3606,138.7274,10]},{"category":"川","question":"日本でいちばん長い川はどれ？","choices":["利根川（とねがわ）","石狩川（いしかりがわ）","信濃川（しなのがわ）"],"answer":2,"place":"信濃川","explanation":"信濃川は長さ367km。長野県では千曲川（ちくまがわ）とよばれ、新潟県で信濃川になるよ。","hint":"長野県から新潟県へ流れ、日本海にそそぐ川だよ。","questionView":[37,138.3,7],"answerView":[37.83,138.95,8]},{"category":"平野","question":"東京や埼玉などに広がる、日本でいちばん大きい平野はどれ？","choices":["関東平野","濃尾平野","石狩平野"],"answer":0,"place":"関東平野","explanation":"関東平野は東京・埼玉・千葉・茨城・栃木・群馬・神奈川にまたがる、日本最大の平野だよ。","hint":"日本で最も人口が多い地方に広がっているよ。","questionView":[36.05,139.55,7],"answerView":[36.1,139.65,8]},{"category":"歴史と都市","question":"794年に都が移され、平安京とよばれた現在の都市はどこ？","choices":["奈良市","京都市","鎌倉市"],"answer":1,"place":"京都市","explanation":"794年、桓武天皇が平安京へ都を移したよ。現在の京都市にあたる場所だね。","hint":"『鳴くよ（794）うぐいす平安京』で覚える都市だよ。","questionView":[35.1,135.5,7],"answerView":[35.0116,135.7681,11]},{"category":"地図と経線","question":"次のうち、日本の標準時の基準となる東経135度の経線が通る市はどこ？","choices":["兵庫県明石市","愛知県名古屋市","広島県広島市"],"answer":0,"place":"兵庫県明石市","explanation":"東経135度の経線は兵庫県明石市を通るよ。日本の標準時は、この経線の時刻を基準にしているんだ。","hint":"神戸市の西どなりにある市だよ。","questionView":[34.75,134.95,8],"answerView":[34.6431,134.9972,11]},{"category":"交通","question":"瀬戸大橋（せとおおはし）が結んでいる2つの県はどれ？","choices":["広島県と愛媛県","岡山県と香川県","兵庫県と徳島県"],"answer":1,"place":"瀬戸大橋","explanation":"瀬戸大橋は本州の岡山県倉敷市と、四国の香川県坂出市を結ぶ橋のまとまりだよ。","hint":"本州の中国地方と、四国の北東部を結んでいるよ。","questionView":[34.35,133.8,8],"answerView":[34.365,133.82,10]},{"category":"火山","question":"今も活動を続ける火山・桜島（さくらじま）がある県はどこ？","choices":["宮崎県","熊本県","鹿児島県"],"answer":2,"place":"桜島・鹿児島県","explanation":"桜島は鹿児島湾にある活火山。大正時代の大噴火で流れ出た溶岩により、大隅半島と陸続きになったよ。","hint":"九州のいちばん南にある県だよ。","questionView":[31.75,130.65,7],"answerView":[31.593,130.657,11]},{"category":"日本の位置","question":"47都道府県の庁舎（ちょうしゃ）のうち、いちばん南にあるのはどの県の県庁？","choices":["沖縄県","鹿児島県","高知県"],"answer":0,"place":"沖縄県庁・那覇市","explanation":"いちばん南にある都道府県庁は、那覇市にある沖縄県庁だよ。日本の陸地の最南端は東京都の沖ノ鳥島。何の位置を比べるかで答えが変わるんだ。","hint":"南西諸島の多くをふくむ県だよ。","questionView":[29,130,5],"answerView":[26.2124,127.6809,12]}]},{"id":"capitals","title":"県庁所在地","icon":"🏢","description":"都道府県と都市の名前","accent":"#6952a3","questions":[{"category":"北海道","question":"北海道庁が置かれている都市はどこ？","choices":["函館市","旭川市","札幌市"],"answer":2,"place":"札幌市・北海道","explanation":"北海道庁は札幌市にあるよ。札幌市は北海道で最も人口が多い都市でもあるんだ。","hint":"雪まつりや時計台で有名な都市だよ。","questionView":[43.3,142,6],"answerView":[43.0642,141.3469,12]},{"category":"岩手県","question":"岩手県の県庁所在地はどこ？","choices":["盛岡市","花巻市","一関市"],"answer":0,"place":"盛岡市・岩手県","explanation":"岩手県の県庁所在地は盛岡市。北上川が流れ、岩手山を望むことができるよ。","hint":"北上川が流れ、わんこそばで有名な都市だよ。","questionView":[39.6,141.2,7],"answerView":[39.7036,141.1527,13]},{"category":"宮城県","question":"宮城県の県庁所在地はどこ？","choices":["石巻市","仙台市","気仙沼市"],"answer":1,"place":"仙台市・宮城県","explanation":"宮城県の県庁所在地は仙台市。緑が多く『杜の都』ともよばれているよ。","hint":"七夕まつりで有名な東北地方の都市だよ。","questionView":[38.5,140.8,8],"answerView":[38.2682,140.8694,13]},{"category":"茨城県","question":"茨城県の県庁所在地はどこ？","choices":["つくば市","日立市","水戸市"],"answer":2,"place":"水戸市・茨城県","explanation":"茨城県の県庁所在地は水戸市。日本三名園の一つ、偕楽園があるよ。","hint":"梅の名所、偕楽園（かいらくえん）がある都市だよ。","questionView":[36.3,140.3,8],"answerView":[36.3659,140.4714,13]},{"category":"神奈川県","question":"神奈川県の県庁所在地はどこ？","choices":["横浜市","川崎市","鎌倉市"],"answer":0,"place":"横浜市・神奈川県","explanation":"神奈川県の県庁所在地は横浜市。国際的な港町として発展してきたよ。","hint":"みなとみらいや中華街で有名な都市だよ。","questionView":[35.4,139.5,9],"answerView":[35.4437,139.638,13]},{"category":"石川県","question":"石川県の県庁所在地はどこ？","choices":["加賀市","金沢市","七尾市"],"answer":1,"place":"金沢市・石川県","explanation":"石川県の県庁所在地は金沢市。兼六園や金沢城、伝統工芸で知られているよ。","hint":"日本三名園の兼六園がある都市だよ。","questionView":[36.6,136.7,8],"answerView":[36.5613,136.6562,13]},{"category":"三重県","question":"三重県の県庁所在地はどこ？","choices":["四日市市","伊勢市","津市"],"answer":2,"place":"津市・三重県","explanation":"三重県の県庁所在地は津市。日本で最も短い名前の県庁所在地だよ。","hint":"漢字一文字で表す都市だよ。","questionView":[34.5,136.5,8],"answerView":[34.7186,136.5056,13]},{"category":"島根県","question":"島根県の県庁所在地はどこ？","choices":["出雲市","浜田市","松江市"],"answer":2,"place":"松江市・島根県","explanation":"島根県の県庁所在地は松江市。宍道湖のほとりにあり、松江城でも知られるよ。","hint":"県の東側、宍道湖の近くにある都市だよ。","questionView":[35.3,133,8],"answerView":[35.4681,133.0484,13]},{"category":"愛媛県","question":"愛媛県の県庁所在地はどこ？","choices":["今治市","松山市","宇和島市"],"answer":1,"place":"松山市・愛媛県","explanation":"愛媛県の県庁所在地は松山市。松山城や道後温泉で知られているよ。","hint":"道後温泉がある都市だよ。","questionView":[33.7,132.9,8],"answerView":[33.8392,132.7657,13]},{"category":"沖縄県","question":"沖縄県の県庁所在地はどこ？","choices":["沖縄市","那覇市","名護市"],"answer":1,"place":"那覇市・沖縄県","explanation":"沖縄県の県庁所在地は那覇市。首里城や国際通りがある、沖縄県の中心都市だよ。","hint":"首里城がある都市だよ。","questionView":[26.4,127.8,8],"answerView":[26.2124,127.6809,13]}]},{"id":"landmarks","title":"観光名所","icon":"🏯","description":"お城・お寺・温泉","accent":"#c0552f","questions":[{"category":"北海道の名所","question":"札幌市時計台がある都道府県はどこ？","choices":["北海道","青森県","岩手県"],"answer":0,"place":"札幌市時計台・北海道","explanation":"札幌市時計台は、札幌農学校の演武場として建てられた歴史ある建物だよ。","hint":"雪まつりでも有名な、北海道の中心都市にあるよ。","questionView":[41.4,141,6],"answerView":[43.0626,141.3537,15]},{"category":"東京の名所","question":"高さ634mの東京スカイツリーがある区はどこ？","choices":["新宿区","墨田区","港区"],"answer":1,"place":"東京スカイツリー・墨田区","explanation":"東京スカイツリーは東京都墨田区にある電波塔。高さ634mは『むさし』とも読めるね。","hint":"浅草の近く、隅田川の東側にある区だよ。","questionView":[35.68,139.72,10],"answerView":[35.7101,139.8107,16]},{"category":"庭園","question":"日本三名園の一つ、兼六園（けんろくえん）がある県はどこ？","choices":["富山県","石川県","福井県"],"answer":1,"place":"兼六園・石川県","explanation":"兼六園は金沢市にある大名庭園。四季ごとに違う景色を楽しめるよ。","hint":"県庁所在地は金沢市だよ。","questionView":[36.4,136.2,7],"answerView":[36.5621,136.6625,14]},{"category":"京都の名所","question":"『清水の舞台』で知られる清水寺がある都市はどこ？","choices":["京都市","奈良市","大津市"],"answer":0,"place":"清水寺・京都市","explanation":"清水寺は京都市東山区にある寺院。大きな舞台から京都のまちを見渡せるよ。","hint":"794年に平安京が置かれた都市だよ。","questionView":[35,135.6,9],"answerView":[34.9949,135.785,16]},{"category":"世界遺産","question":"海に立つ大鳥居で有名な厳島神社がある県はどこ？","choices":["岡山県","広島県","山口県"],"answer":1,"place":"厳島神社・広島県","explanation":"厳島神社は広島県廿日市市の宮島にある世界文化遺産。潮の満ち引きで景色が変わるよ。","hint":"原爆ドームがある県と同じだよ。","questionView":[34.35,132.4,8],"answerView":[34.2959,132.3199,15]},{"category":"お城","question":"白い姿から『白鷺城（しらさぎじょう）』ともよばれる城はどれ？","choices":["松本城","姫路城","熊本城"],"answer":1,"place":"姫路城・兵庫県","explanation":"姫路城は兵庫県姫路市にある世界文化遺産。白く美しい姿が白鷺にたとえられたよ。","hint":"兵庫県の西部にあるお城だよ。","questionView":[34.85,134.8,9],"answerView":[34.8394,134.6939,16]},{"category":"奈良の名所","question":"奈良の大仏で知られる東大寺がある都市はどこ？","choices":["奈良市","橿原市","和歌山市"],"answer":0,"place":"東大寺・奈良市","explanation":"東大寺の大仏殿には大きな盧舎那仏がまつられているよ。奈良時代を代表する寺院だね。","hint":"公園の鹿でも有名な都市だよ。","questionView":[34.6,135.7,10],"answerView":[34.689,135.8398,16]},{"category":"温泉","question":"道後温泉（どうごおんせん）がある県はどこ？","choices":["香川県","愛媛県","高知県"],"answer":1,"place":"道後温泉・愛媛県","explanation":"道後温泉は愛媛県松山市にある歴史の古い温泉地。道後温泉本館も有名だよ。","hint":"県庁所在地は松山市だよ。","questionView":[33.8,133.4,7],"answerView":[33.852,132.7864,15]},{"category":"九州の名所","question":"湯けむりの景色で知られる別府温泉がある県はどこ？","choices":["大分県","熊本県","宮崎県"],"answer":0,"place":"別府温泉・大分県","explanation":"別府市には多くの温泉があり、町のあちこちから湯けむりが上がる景色を見られるよ。","hint":"九州の北東部にある県だよ。","questionView":[33.1,131.2,7],"answerView":[33.2846,131.4912,14]},{"category":"沖縄の名所","question":"琉球王国の歴史を伝える首里城がある都市はどこ？","choices":["那覇市","名護市","石垣市"],"answer":0,"place":"首里城・那覇市","explanation":"首里城は琉球王国の政治と文化の中心だった場所。沖縄県那覇市にあるよ。","hint":"沖縄県の県庁所在地だよ。","questionView":[26.4,127.8,9],"answerView":[26.217,127.7195,15]}]},{"id":"souvenirs","title":"有名なお土産","icon":"🎁","description":"郷土の味と伝統工芸","accent":"#b77a16","questions":[{"category":"岩手県のお土産","question":"鉄瓶などの『南部鉄器』で有名な県はどこ？","choices":["岩手県","山形県","宮城県"],"answer":0,"place":"岩手県・盛岡市","explanation":"南部鉄器は、鉄瓶や鍋などで知られる岩手県の代表的な伝統工芸品だよ。","hint":"県庁所在地は盛岡市だよ。","questionView":[39.5,141.2,7],"answerView":[39.7036,141.1527,11]},{"category":"宮城県のお土産","question":"笹の葉のような形をした『笹かまぼこ』で有名な県はどこ？","choices":["宮城県","山形県","福島県"],"answer":0,"place":"宮城県・仙台市","explanation":"笹かまぼこは魚のすり身を焼いた宮城県の名物。仙台のお土産としても親しまれているよ。","hint":"県庁所在地は仙台市だよ。","questionView":[38.4,140.7,7],"answerView":[38.2682,140.8694,11]},{"category":"東京都のお土産","question":"浅草の名物『雷おこし』で有名な都道府県はどこ？","choices":["東京都","千葉県","神奈川県"],"answer":0,"place":"浅草・東京都","explanation":"雷おこしは米などを水あめで固めたお菓子。浅草寺の雷門にちなんだ東京名物だよ。","hint":"日本の首都がある都道府県だよ。","questionView":[35.7,139.7,10],"answerView":[35.7148,139.7967,15]},{"category":"新潟県のお土産","question":"笹の葉で包んだ『笹団子』で有名な県はどこ？","choices":["新潟県","石川県","福井県"],"answer":0,"place":"新潟県・新潟市","explanation":"笹団子は、よもぎを入れた団子を笹の葉で包む新潟県の郷土菓子だよ。","hint":"信濃川が日本海へそそぐ県だよ。","questionView":[37.2,138.8,7],"answerView":[37.9026,139.0232,11]},{"category":"長野県のお土産","question":"野菜などの具を小麦粉の皮で包む『おやき』で有名な県はどこ？","choices":["新潟県","長野県","岐阜県"],"answer":1,"place":"長野県","explanation":"おやきは小麦粉などの生地で野菜やあんを包んだ長野県の郷土食。地域ごとに作り方も違うよ。","hint":"海に面していない、山の多い県だよ。","questionView":[36.2,138.1,7],"answerView":[36.6513,138.181,10]},{"category":"京都府のお土産","question":"三角形の生八つ橋で有名な都道府県はどこ？","choices":["京都府","奈良県","滋賀県"],"answer":0,"place":"京都府・京都市","explanation":"八つ橋は米粉などから作られる京都の代表的なお菓子。焼いた八つ橋と、やわらかい生八つ橋があるよ。","hint":"清水寺や金閣で有名な場所だよ。","questionView":[35,135.7,9],"answerView":[35.0116,135.7681,12]},{"category":"広島県のお土産","question":"もみじの形をした『もみじ饅頭』で有名な県はどこ？","choices":["岡山県","広島県","山口県"],"answer":1,"place":"宮島・広島県","explanation":"もみじ饅頭は、もみじの名所として知られる宮島で生まれたとされる広島県の銘菓だよ。","hint":"厳島神社がある県だよ。","questionView":[34.4,132.4,8],"answerView":[34.2959,132.3199,13]},{"category":"香川県のお土産","question":"『讃岐うどん』で有名な県はどこ？","choices":["徳島県","香川県","愛媛県"],"answer":1,"place":"香川県","explanation":"讃岐うどんは香川県を代表する名物。讃岐は香川県の昔の国名だよ。","hint":"四国の北東部にある県だよ。","questionView":[34.1,133.8,8],"answerView":[34.3401,134.0434,11]},{"category":"福岡県のお土産","question":"辛子明太子のお土産で有名な県はどこ？","choices":["福岡県","佐賀県","長崎県"],"answer":0,"place":"福岡県・福岡市","explanation":"辛子明太子は、すけとうだらの卵を唐辛子などで味つけした福岡の名物だよ。","hint":"九州北部にあり、博多の屋台でも知られるよ。","questionView":[33.5,130.5,8],"answerView":[33.5902,130.4017,12]},{"category":"沖縄県のお土産","question":"琉球王国の時代から伝わるお菓子『ちんすこう』で有名な県はどこ？","choices":["鹿児島県","沖縄県","宮崎県"],"answer":1,"place":"沖縄県・那覇市","explanation":"ちんすこうは小麦粉・砂糖・油脂などから作る沖縄の伝統菓子。さくっとした食感が特徴だよ。","hint":"日本の南西に連なる島々の県だよ。","questionView":[27,128,6],"answerView":[26.2124,127.6809,11]}]}], {"type":"MultiPolygon","coordinates":[[[[133.3705,36.2039],[133.3247,36.1665],[133.2393,36.1788],[133.1899,36.2326],[133.2062,36.2934],[133.2957,36.3401],[133.3812,36.2464],[133.3705,36.2039]]],[[[138.344,37.8221],[138.249,37.8196],[138.2252,37.8294],[138.2828,37.8542],[138.2879,37.8958],[138.3223,37.9695],[138.3217,37.9908],[138.2462,37.9946],[138.25,38.0785],[138.3063,38.1611],[138.4613,38.2915],[138.5036,38.3159],[138.5101,38.259],[138.4628,38.1243],[138.4536,38.0757],[138.5752,38.0655],[138.497,37.9039],[138.344,37.8221]]],[[[134.9328,34.2881],[134.8244,34.2029],[134.7307,34.2089],[134.6835,34.247],[134.6679,34.2941],[134.7572,34.3682],[134.8343,34.4727],[134.9041,34.5191],[134.9607,34.5449],[135.0047,34.544],[134.9055,34.3983],[134.9328,34.2881]]],[[[130.6228,30.263],[130.5082,30.2414],[130.4456,30.2647],[130.3881,30.3882],[130.4972,30.4655],[130.6436,30.389],[130.6732,30.3669],[130.6228,30.263]]],[[[130.9598,30.3969],[130.8722,30.3863],[130.8703,30.4442],[130.9399,30.5751],[130.9474,30.6712],[131.0122,30.7923],[131.0398,30.8189],[131.0604,30.8285],[131.0826,30.7909],[131.0574,30.6425],[130.9926,30.53],[130.9598,30.3969]]],[[[130.0825,32.2297],[130.0035,32.194],[129.9934,32.2282],[129.9602,32.2437],[130.0173,32.2918],[130.0153,32.3137],[129.9793,32.3462],[130.0213,32.4688],[130.0098,32.5216],[130.1678,32.5412],[130.1967,32.4916],[130.1995,32.3406],[130.0825,32.2297]]],[[[129.2795,34.1234],[129.2145,34.0828],[129.1864,34.145],[129.2148,34.3207],[129.3371,34.2848],[129.3351,34.2308],[129.2795,34.1234]]],[[[129.3856,34.3537],[129.3653,34.3055],[129.2975,34.3396],[129.2667,34.3705],[129.3294,34.5219],[129.3221,34.5793],[129.3259,34.6073],[129.4511,34.6866],[129.4725,34.6713],[129.4802,34.6495],[129.4691,34.6155],[129.4754,34.5404],[129.3814,34.4165],[129.3856,34.3537]]],[[[128.6653,32.7839],[128.7041,32.7569],[128.761,32.7724],[128.8061,32.776],[128.8386,32.7629],[128.8794,32.6933],[128.8945,32.6521],[128.8213,32.6463],[128.7904,32.6367],[128.7505,32.5861],[128.693,32.6047],[128.6573,32.6284],[128.6491,32.662],[128.6653,32.7839]]],[[[130.3811,32.4237],[130.2926,32.4193],[130.2561,32.431],[130.2417,32.4628],[130.3654,32.5272],[130.4614,32.5157],[130.4186,32.4577],[130.3811,32.4237]]],[[[141.0728,45.3329],[141.034,45.2693],[140.9821,45.3638],[140.9717,45.4655],[141.0017,45.4648],[141.0567,45.4496],[141.0699,45.4],[141.0728,45.3329]]],[[[141.2954,45.1193],[141.226,45.1122],[141.1453,45.1539],[141.1354,45.2062],[141.1937,45.2479],[141.2519,45.2325],[141.3101,45.1786],[141.3292,45.1505],[141.2954,45.1193]]],[[[139.4812,42.081],[139.4584,42.0756],[139.4346,42.0841],[139.4115,42.1597],[139.4313,42.1996],[139.4958,42.2274],[139.5584,42.2352],[139.5051,42.0964],[139.4812,42.081]]],[[[134.3519,34.4836],[134.3332,34.4638],[134.3153,34.4689],[134.2519,34.423],[134.2381,34.467],[134.1883,34.4963],[134.1821,34.5192],[134.326,34.5344],[134.3723,34.5224],[134.3519,34.4836]]],[[[139.4564,34.7265],[139.4457,34.6795],[139.3924,34.6899],[139.3669,34.7205],[139.37,34.7754],[139.4262,34.7759],[139.4564,34.7265]]],[[[129.077,32.8403],[129.052,32.8295],[129.0196,32.9196],[128.9973,32.9519],[129.035,32.9691],[129.1098,33.1326],[129.1236,33.0677],[129.1527,33.0033],[129.1819,32.9931],[129.1535,32.9462],[129.1116,32.9289],[129.077,32.8403]]],[[[129.4918,33.223],[129.4214,33.1758],[129.3704,33.176],[129.417,33.2311],[129.4231,33.2574],[129.4619,33.3312],[129.538,33.3578],[129.5699,33.361],[129.5081,33.2843],[129.4918,33.223]]],[[[129.7957,33.7488],[129.7266,33.7073],[129.6748,33.7397],[129.7,33.8289],[129.7173,33.8584],[129.7764,33.8292],[129.7957,33.7488]]],[[[132.5784,34.1152],[132.5494,34.0751],[132.4609,34.0873],[132.4963,34.122],[132.5235,34.1641],[132.5435,34.1727],[132.5602,34.1269],[132.5784,34.1152]]],[[[132.266,33.9452],[132.3146,33.9086],[132.4305,33.9235],[132.4449,33.9132],[132.411,33.8799],[132.36,33.847],[132.2673,33.8715],[132.2088,33.8729],[132.2006,33.9278],[132.208,33.9478],[132.266,33.9452]]],[[[129.718,31.6571],[129.6868,31.6396],[129.7068,31.7183],[129.7873,31.7871],[129.7937,31.7425],[129.718,31.6571]]],[[[142.1882,26.6165],[142.1699,26.6157],[142.1071,26.7215],[142.1253,26.7265],[142.1617,26.71],[142.2021,26.6488],[142.1882,26.6165]]],[[[143.8243,44.117],[143.9495,44.1119],[144.0055,44.1166],[144.1014,44.1016],[144.4818,43.9496],[144.5967,43.9302],[144.7152,43.928],[144.7985,43.9402],[144.8719,43.9819],[145.1016,44.1662],[145.3428,44.3339],[145.3695,44.3274],[145.3696,44.2813],[145.352,44.2298],[145.2452,44.0762],[145.1264,43.8694],[145.1011,43.7646],[145.1396,43.6625],[145.2141,43.5782],[145.2729,43.4629],[145.3408,43.3025],[145.4361,43.2822],[145.4879,43.2797],[145.5833,43.3278],[145.6736,43.3889],[145.7513,43.3963],[145.833,43.3859],[145.7256,43.3435],[145.6242,43.2913],[145.5374,43.1927],[145.5051,43.1742],[145.4048,43.1803],[145.3475,43.1767],[145.2301,43.1355],[145.1271,43.0889],[145.0288,43.0316],[144.9214,43.0009],[144.8071,42.9937],[144.6308,42.9469],[144.5162,42.9436],[144.3016,42.9844],[144.1973,42.9736],[143.9693,42.8814],[143.7621,42.7481],[143.581,42.5987],[143.4295,42.4189],[143.3687,42.3251],[143.3321,42.2204],[143.3271,42.151],[143.3137,42.0843],[143.2787,42.0378],[143.2365,42.0002],[143.1117,42.0222],[142.9063,42.1184],[142.5082,42.258],[142.0879,42.4717],[141.8514,42.5791],[141.4066,42.5469],[140.9861,42.3421],[140.9484,42.3596],[140.7876,42.5],[140.7098,42.5556],[140.6168,42.5713],[140.5477,42.5695],[140.4805,42.5594],[140.3854,42.4872],[140.3506,42.4351],[140.3235,42.3761],[140.3152,42.3343],[140.3267,42.2934],[140.4166,42.2007],[140.5275,42.1318],[140.5777,42.1187],[140.6843,42.1235],[140.7338,42.1164],[140.9123,41.9778],[141.1077,41.848],[141.151,41.8051],[141.0787,41.7598],[140.9995,41.7374],[140.9075,41.7433],[140.8164,41.7604],[140.6599,41.8156],[140.593,41.7686],[140.4892,41.6722],[140.4316,41.5674],[140.385,41.5193],[140.2701,41.456],[140.1486,41.4232],[140.0852,41.4341],[140.0366,41.4738],[140.0092,41.5213],[139.9953,41.5764],[140.0213,41.6958],[140.0842,41.8032],[140.1084,41.9129],[140.0568,42.0673],[140.0241,42.0996],[139.8951,42.19],[139.8354,42.2781],[139.8209,42.3876],[139.8285,42.4481],[139.8602,42.5817],[139.8911,42.6492],[139.9506,42.6714],[140.015,42.6848],[140.1146,42.733],[140.2241,42.7955],[140.3286,42.8668],[140.4322,42.9541],[140.4864,43.0499],[140.3975,43.1673],[140.3793,43.2371],[140.3924,43.3031],[140.4869,43.3382],[140.5846,43.3117],[140.7807,43.215],[140.8191,43.2055],[140.9538,43.201],[141.1382,43.1799],[141.245,43.1851],[141.2963,43.1997],[141.3741,43.2796],[141.4123,43.3815],[141.3983,43.5125],[141.3977,43.6426],[141.4468,43.7486],[141.6007,43.919],[141.6447,44.0194],[141.6608,44.2636],[141.7163,44.3712],[141.7609,44.4825],[141.7822,44.7164],[141.719,44.9411],[141.6558,45.0512],[141.583,45.156],[141.5938,45.256],[141.6525,45.3486],[141.654,45.3766],[141.668,45.4013],[141.7781,45.4189],[141.8295,45.4388],[141.8787,45.4833],[141.9377,45.5095],[141.9809,45.4835],[142.0164,45.4379],[142.1716,45.3256],[142.416,45.125],[142.7041,44.8192],[142.8848,44.6701],[143.0751,44.5349],[143.2886,44.3966],[143.5119,44.2775],[143.6546,44.2213],[143.7591,44.1316],[143.8243,44.117]]],[[[131.1746,33.6026],[131.3092,33.5728],[131.366,33.5709],[131.4187,33.5844],[131.4988,33.6236],[131.583,33.6524],[131.6431,33.6378],[131.6963,33.6028],[131.7242,33.5538],[131.7106,33.5023],[131.6155,33.3918],[131.5374,33.2741],[131.7171,33.2521],[131.8966,33.2546],[131.8547,33.1816],[131.8479,33.1181],[131.9027,33.0878],[131.9493,33.0471],[131.9372,33.0102],[131.9104,32.9737],[132.0086,32.919],[132.0021,32.8824],[131.9767,32.8439],[131.7321,32.5928],[131.6604,32.4656],[131.6104,32.3255],[131.5646,32.223],[131.5312,32.1167],[131.5057,32.002],[131.4603,31.8835],[131.4753,31.7784],[131.46,31.6708],[131.3372,31.4047],[131.2497,31.4096],[131.1397,31.4418],[131.0708,31.4369],[131.0352,31.3777],[131.0984,31.2562],[130.9022,31.1121],[130.6857,31.0151],[130.6842,31.0593],[130.7045,31.0941],[130.7357,31.1221],[130.7584,31.1558],[130.7897,31.2691],[130.7742,31.3832],[130.709,31.5261],[130.7042,31.5774],[130.7494,31.5982],[130.7798,31.6041],[130.7963,31.6241],[130.7969,31.6713],[130.7763,31.7063],[130.7146,31.7177],[130.6551,31.7184],[130.6135,31.6654],[130.5561,31.5631],[130.5281,31.4597],[130.5404,31.4031],[130.5659,31.3524],[130.6445,31.2675],[130.6215,31.2175],[130.5888,31.1785],[130.3106,31.2669],[130.2506,31.2732],[130.2007,31.2919],[130.1473,31.4085],[130.2605,31.4366],[130.2941,31.4507],[130.3066,31.4878],[130.322,31.6015],[130.2689,31.6963],[130.2242,31.7301],[130.1879,31.7688],[130.2109,31.849],[130.1958,31.9499],[130.1944,32.0908],[130.2141,32.115],[130.3191,32.1435],[130.3949,32.219],[130.462,32.3049],[130.5604,32.4561],[130.6405,32.6192],[130.5633,32.6264],[130.4979,32.6569],[130.5694,32.7341],[130.5473,32.8316],[130.4404,32.9514],[130.3817,33.0926],[130.2873,33.1548],[130.2375,33.1776],[130.1769,33.1445],[130.1269,33.1048],[130.1731,33.013],[130.1678,32.9318],[130.175,32.8513],[130.2222,32.8468],[130.2801,32.8668],[130.3265,32.8526],[130.3535,32.8104],[130.3608,32.7559],[130.3404,32.7019],[130.2977,32.675],[130.2455,32.6771],[130.193,32.7063],[130.1521,32.7479],[130.0541,32.7708],[129.9508,32.7217],[129.8525,32.6217],[129.7686,32.571],[129.8081,32.6453],[129.8268,32.7253],[129.7859,32.7816],[129.69,32.8752],[129.6678,32.9294],[129.6623,32.9949],[129.6791,33.06],[129.7777,32.9855],[129.8283,32.8927],[129.9008,32.8519],[129.9917,32.8516],[129.9219,32.988],[129.8968,33.0224],[129.7987,33.0836],[129.665,33.1866],[129.5801,33.2363],[129.6102,33.3437],[129.66,33.365],[129.7021,33.3598],[129.8441,33.3218],[129.8575,33.3752],[129.8366,33.4038],[129.8257,33.437],[129.9191,33.4835],[130.0721,33.5218],[130.1034,33.5397],[130.1306,33.5782],[130.168,33.5983],[130.2751,33.5977],[130.365,33.6345],[130.4395,33.7342],[130.4572,33.789],[130.4838,33.8346],[130.6695,33.9155],[130.7156,33.9278],[130.8396,33.9178],[130.9531,33.872],[131.0091,33.7758],[131.0581,33.6729],[131.1746,33.6026]]],[[[134.3574,34.2563],[134.4957,34.2147],[134.6375,34.2266],[134.6353,34.0439],[134.6554,33.9826],[134.6953,33.9277],[134.6748,33.8478],[134.7389,33.8205],[134.5487,33.7293],[134.3771,33.6084],[134.3065,33.5268],[134.2427,33.4395],[134.2057,33.347],[134.1816,33.2472],[134.1241,33.2868],[133.9587,33.4483],[133.854,33.4927],[133.6856,33.5163],[133.632,33.511],[133.2859,33.36],[133.2399,33.2496],[133.1456,33.0832],[133.1009,33.0282],[133.0512,33.0125],[133.016,32.9839],[132.9772,32.842],[132.8699,32.7546],[132.8043,32.752],[132.6922,32.7759],[132.6418,32.7625],[132.709,32.9025],[132.602,32.9195],[132.4951,32.9166],[132.4926,33.0077],[132.4278,33.0594],[132.4758,33.1265],[132.4771,33.1812],[132.5053,33.2113],[132.515,33.2554],[132.5114,33.2931],[132.4454,33.3046],[132.4052,33.3312],[132.4128,33.4305],[132.3749,33.4341],[132.2811,33.4168],[132.0858,33.3401],[132.0326,33.34],[132.1145,33.3946],[132.2879,33.4695],[132.3659,33.5125],[132.536,33.6329],[132.6431,33.6899],[132.6989,33.7909],[132.7162,33.8522],[132.7523,33.9062],[132.7843,33.9924],[132.8395,34.0212],[132.9352,34.0953],[132.9901,34.0881],[133.0513,33.9971],[133.1337,33.9273],[133.1931,33.9332],[133.2988,33.969],[133.3498,33.9771],[133.4721,33.9728],[133.582,34.0171],[133.6268,34.0694],[133.6435,34.1347],[133.6026,34.2438],[133.6556,34.2329],[133.7063,34.2374],[133.8256,34.3068],[133.9483,34.348],[134.0759,34.3584],[134.2192,34.319],[134.3574,34.2563]]],[[[141.2293,41.3727],[141.2688,41.3538],[141.4555,41.4047],[141.4199,41.2512],[141.4,41.0963],[141.4137,40.8394],[141.4305,40.7233],[141.4628,40.6111],[141.5423,40.5307],[141.6463,40.4736],[141.7971,40.2912],[141.8779,40.0672],[141.9351,39.9585],[141.9778,39.8444],[141.9908,39.7922],[141.9919,39.7399],[141.9791,39.6684],[141.9932,39.6105],[141.977,39.4288],[141.9095,39.2187],[141.9008,39.1113],[141.8421,39.09],[141.8065,39.0404],[141.7762,39.0174],[141.7425,38.9996],[141.6936,38.9952],[141.6586,38.9749],[141.6447,38.9179],[141.6223,38.8651],[141.5797,38.8165],[141.5463,38.7628],[141.5188,38.632],[141.5088,38.4979],[141.4675,38.4042],[141.3682,38.3797],[141.2543,38.3814],[141.1084,38.3379],[141.0773,38.3125],[140.9621,38.1489],[140.929,38.0529],[140.9279,37.9496],[140.96,37.8226],[141.0034,37.6984],[141.0363,37.4672],[141.0017,37.1146],[140.9684,37.0021],[140.8951,36.9257],[140.8396,36.8903],[140.7918,36.8469],[140.7299,36.7319],[140.6273,36.5028],[140.6188,36.4453],[140.6192,36.3856],[140.5916,36.3078],[140.5735,36.2313],[140.5904,36.1424],[140.622,36.0592],[140.7596,35.8457],[140.8135,35.7825],[140.874,35.725],[140.6393,35.6613],[140.5969,35.632],[140.4574,35.5103],[140.4129,35.3948],[140.4165,35.267],[140.393,35.2211],[140.3547,35.1814],[140.3147,35.155],[140.1589,35.0965],[140.0592,35.0383],[139.9598,34.9473],[139.9204,34.8996],[139.8439,34.9149],[139.7992,34.9569],[139.8433,35.0099],[139.8297,35.0722],[139.8515,35.2323],[139.8265,35.2967],[139.9062,35.3453],[139.9441,35.423],[140.0271,35.4852],[140.0863,35.5404],[140.0969,35.5852],[140.0437,35.6334],[139.9875,35.6682],[139.9098,35.6684],[139.8348,35.6581],[139.7863,35.6121],[139.7701,35.5496],[139.7739,35.5204],[139.7678,35.4948],[139.65,35.4091],[139.6655,35.3195],[139.7,35.274],[139.744,35.2524],[139.7309,35.2215],[139.675,35.1493],[139.6359,35.1421],[139.5641,35.2433],[139.4744,35.2985],[139.3635,35.2981],[139.2494,35.278],[139.1627,35.2107],[139.1341,35.1549],[139.1158,35.0971],[139.122,34.9565],[139.086,34.8392],[139.0156,34.736],[138.9826,34.6984],[138.8967,34.6284],[138.8375,34.6192],[138.7951,34.651],[138.761,34.6992],[138.8045,34.8757],[138.8027,34.9748],[138.9036,35.0252],[138.8209,35.0957],[138.7196,35.1241],[138.5771,35.0865],[138.537,35.0441],[138.5096,34.9872],[138.4331,34.9152],[138.3486,34.8477],[138.2532,34.7327],[138.1891,34.5963],[137.979,34.6409],[137.8643,34.6509],[137.7485,34.6474],[137.5434,34.6642],[137.3181,34.6364],[137.0617,34.5828],[137.0771,34.6214],[137.2878,34.7035],[137.2954,34.7276],[137.2752,34.7725],[137.2227,34.7747],[137.0966,34.759],[137.0322,34.7659],[137.006,34.8141],[136.9633,34.8349],[136.9348,34.8152],[136.9441,34.7215],[136.9129,34.709],[136.8713,34.7331],[136.8846,34.8059],[136.8562,34.9125],[136.8529,34.9787],[136.8971,35.0355],[136.8519,35.0595],[136.8042,35.0503],[136.7436,35.023],[136.69,34.9841],[136.577,34.7896],[136.533,34.6784],[136.6158,34.5891],[136.8416,34.4642],[136.8803,34.4336],[136.8812,34.3805],[136.8537,34.3241],[136.7922,34.2993],[136.5444,34.2577],[136.3299,34.1769],[136.2679,34.0949],[136.0726,33.7782],[135.9162,33.5617],[135.6953,33.487],[135.4528,33.5534],[135.3942,33.6288],[135.3468,33.722],[135.2566,33.8062],[135.1754,33.898],[135.1279,34.007],[135.1354,34.1826],[135.1001,34.2884],[135.1319,34.3166],[135.2656,34.3808],[135.3093,34.4168],[135.3848,34.5004],[135.4118,34.547],[135.4159,34.6175],[135.3552,34.6543],[135.1982,34.6529],[135.0417,34.631],[134.9299,34.6618],[134.785,34.7471],[134.74,34.7652],[134.5838,34.7706],[134.4723,34.7548],[134.3627,34.7237],[134.2469,34.7139],[134.2083,34.6977],[134.0745,34.5931],[133.9683,34.5273],[133.8764,34.4946],[133.6779,34.4859],[133.5786,34.4647],[133.4744,34.4301],[133.4453,34.4332],[133.3356,34.3854],[133.2098,34.344],[133.1424,34.3024],[133.0189,34.3296],[132.7746,34.2552],[132.6565,34.2461],[132.5345,34.2871],[132.4213,34.3534],[132.3126,34.325],[132.2381,34.227],[132.202,34.032],[132.1594,33.9442],[132.1465,33.8388],[132.0902,33.8555],[131.7632,34.0453],[131.7405,34.0521],[131.4762,34.0194],[131.4079,34.0036],[131.3228,33.9652],[131.2326,33.948],[131.1504,33.9756],[131.0719,34.0207],[130.9964,34.0073],[130.9188,33.9757],[130.8893,34.2618],[130.9043,34.2996],[130.9519,34.3497],[131.0042,34.3926],[131.1322,34.4074],[131.2618,34.3935],[131.3544,34.4132],[131.4325,34.4698],[131.515,34.5501],[131.608,34.6155],[131.7341,34.6671],[131.8561,34.7263],[131.9631,34.8094],[132.0647,34.9],[132.1582,34.9665],[132.2596,35.0223],[132.4141,35.1563],[132.619,35.3068],[132.6977,35.4183],[132.7466,35.449],[132.9229,35.5113],[133.1569,35.5588],[133.2672,35.5565],[133.3765,35.4588],[133.4354,35.4722],[133.4949,35.4975],[133.6154,35.5114],[133.7394,35.4953],[133.8603,35.4949],[133.9812,35.5072],[134.2141,35.5393],[134.3365,35.5779],[134.4561,35.6279],[134.8822,35.6632],[135.1743,35.7471],[135.2205,35.7411],[135.2654,35.7218],[135.2688,35.6597],[135.232,35.5919],[135.2678,35.5509],[135.327,35.5255],[135.6019,35.5177],[135.6803,35.5031],[135.795,35.5495],[135.9031,35.6069],[136.0162,35.6825],[136.0953,35.7676],[136.0223,35.8741],[136.0062,35.9906],[136.0675,36.1168],[136.1563,36.2233],[136.2618,36.2877],[136.359,36.3618],[136.5559,36.572],[136.6981,36.742],[136.7493,36.951],[136.7192,37.1984],[136.8435,37.3821],[136.9623,37.4137],[137.1986,37.4975],[137.3227,37.5221],[137.3412,37.4854],[137.3375,37.4375],[137.1521,37.2832],[137.0458,37.2197],[136.9822,37.2],[136.924,37.172],[136.8999,37.1177],[136.9944,37.0268],[137.0186,36.9596],[137.0127,36.8951],[137.0167,36.8372],[137.1237,36.7741],[137.2463,36.7532],[137.2977,36.7538],[137.3426,36.7704],[137.4826,36.9248],[137.5141,36.9516],[137.9132,37.0646],[138.1096,37.1511],[138.2181,37.1734],[138.3199,37.2184],[138.5483,37.3921],[138.6328,37.4722],[138.7094,37.5606],[138.7706,37.6634],[138.8188,37.7747],[138.8851,37.8439],[139.2472,38.0091],[139.3639,38.099],[139.401,38.1426],[139.4458,38.2687],[139.4768,38.3998],[139.5208,38.5025],[139.5802,38.5989],[139.6598,38.697],[139.7491,38.7881],[139.802,38.8816],[139.8786,39.1049],[139.9123,39.2286],[139.9386,39.2731],[139.9771,39.3106],[140.0108,39.3581],[140.0365,39.4111],[140.0481,39.4637],[140.0647,39.6244],[140.0547,39.7493],[139.9947,39.8551],[139.9452,39.8851],[139.8912,39.8869],[139.8104,39.8777],[139.7415,39.9209],[139.7555,39.9589],[139.8257,39.966],[139.8736,39.9857],[139.908,40.0217],[139.9725,40.137],[140.0111,40.2604],[140.0145,40.3149],[139.9641,40.4143],[139.9239,40.5339],[139.9229,40.5984],[139.9667,40.6728],[140.0293,40.7332],[140.0854,40.7474],[140.1461,40.7516],[140.2013,40.7749],[140.2523,40.8088],[140.2813,40.8461],[140.3263,40.9477],[140.3436,41.0057],[140.3152,41.1609],[140.3444,41.2033],[140.3859,41.2298],[140.4413,41.2097],[140.498,41.2057],[140.5642,41.2118],[140.6276,41.1954],[140.6396,41.1556],[140.6794,40.8933],[140.7024,40.8578],[140.7486,40.8303],[140.8008,40.8343],[140.8458,40.8751],[140.8762,40.9295],[140.936,40.9408],[141.1186,40.8823],[141.1832,40.924],[141.2254,40.9885],[141.2621,41.1027],[141.2442,41.2056],[141.2004,41.2436],[141.1551,41.2367],[141.115,41.2085],[141.0704,41.1931],[140.8006,41.1388],[140.8019,41.2537],[140.8596,41.4254],[140.8915,41.4798],[140.9369,41.5056],[141.0502,41.4757],[141.1059,41.4559],[141.2293,41.3727]]],[[[124.2932,24.5159],[124.2343,24.3581],[124.1856,24.3351],[124.1357,24.3476],[124.0848,24.4358],[124.1204,24.4696],[124.1702,24.4519],[124.2105,24.4586],[124.302,24.5871],[124.324,24.5664],[124.2932,24.5159]]],[[[123.8887,24.2801],[123.8256,24.2661],[123.7498,24.2833],[123.6807,24.288],[123.6798,24.3178],[123.7523,24.3485],[123.7537,24.3913],[123.7715,24.4145],[123.9349,24.362],[123.9281,24.3236],[123.8887,24.2801]]],[[[125.4441,24.7432],[125.3594,24.7171],[125.2689,24.7325],[125.2836,24.8719],[125.3149,24.8524],[125.3346,24.8047],[125.4019,24.7769],[125.4441,24.7432]]],[[[128.2588,26.6528],[128.1625,26.6069],[128.127,26.5522],[128.0379,26.5336],[127.9513,26.4565],[127.8671,26.4425],[127.8692,26.3806],[127.9048,26.3281],[127.8487,26.3189],[127.7901,26.2551],[127.7855,26.2087],[127.8064,26.1712],[127.8036,26.1525],[127.7294,26.0972],[127.6531,26.0947],[127.6497,26.1545],[127.6549,26.1992],[127.7271,26.3079],[127.7289,26.4339],[127.7959,26.4485],[127.8204,26.4661],[127.926,26.5557],[127.9455,26.5939],[127.8908,26.6311],[127.8948,26.675],[127.9072,26.6936],[127.9943,26.6794],[128.0297,26.6469],[128.0468,26.6433],[128.0977,26.6678],[128.1216,26.7114],[128.2165,26.7969],[128.2549,26.8819],[128.3316,26.8121],[128.3109,26.7207],[128.2588,26.6528]]],[[[128.9981,27.7208],[128.9563,27.7025],[128.9,27.7278],[128.8828,27.8424],[128.9076,27.898],[128.9517,27.9103],[128.9897,27.8111],[129.0164,27.7702],[128.9981,27.7208]]],[[[129.4525,28.209],[129.3664,28.1277],[129.2749,28.2009],[129.1646,28.2498],[129.2171,28.2629],[129.2479,28.2825],[129.2509,28.3136],[129.3225,28.3596],[129.4646,28.3953],[129.5097,28.3975],[129.5605,28.4311],[129.5771,28.4613],[129.598,28.4759],[129.6896,28.5175],[129.7146,28.4696],[129.7104,28.4321],[129.6417,28.4113],[129.5746,28.3612],[129.5127,28.2987],[129.4567,28.2723],[129.4391,28.2548],[129.4525,28.209]]],[[[129.324,28.1049],[129.3306,28.0816],[129.2324,28.1011],[129.1925,28.1925],[129.2574,28.1762],[129.2773,28.1447],[129.324,28.1049]]],[[[139.8411,33.0561],[139.8238,33.0455],[139.7757,33.0782],[139.7689,33.1072],[139.7774,33.1251],[139.8089,33.1292],[139.8736,33.0935],[139.8411,33.0561]]]],"attribution":"Natural Earth · 1:50m Admin 0 – Countries (Japan), public domain","source":"https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_50m_admin_0_countries.geojson","blob":"9d99f26dc470fcdbd08b062c813005acbdf73ccb"}, window.L);
