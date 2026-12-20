@@ -854,7 +854,7 @@ details p { margin: 10px 0 0 }
 
 .city.west span { left: auto; right: 10px }
 
-/* Climate questions use the same letter on the map and the answer button. */
+/* All questions use the same letter on the map and the answer button. */
 .reading-map .atlas::before {
   content: "↑ 北"; position: absolute; top: 10px; left: 10px; z-index: 780;
   border: 1px solid #b6cbd4; padding: 3px 9px; border-radius: 8px;
@@ -892,7 +892,7 @@ details p { margin: 10px 0 0 }
   .geo-dot:enabled:hover { background: #0a7063; outline: 3px solid #0a7063 }
 }
 @media (max-width: 920px) and (min-height: 511px), (orientation:portrait) {
-  .quiz-shell.reading-map { grid-template-rows: clamp(245px, 37dvh, 390px) minmax(0,1fr) }
+  .quiz-shell.reading-map { grid-template-rows: clamp(275px, 37dvh, 390px) minmax(0,1fr) }
 }
 @media (max-width: 600px) {
   .reading-map .options { gap: 6px }
@@ -921,3 +921,8 @@ details p { margin: 10px 0 0 }
   .reading-map .options { margin-top: 6px }
   .reading-map .choice { min-height: 44px; padding-block: 4px }
 }
+
+.geo-dot small[data-pos="above"] { top: auto; bottom: calc(100% + 4px) }
+.geo-dot small[data-pos="left"], .geo-dot small[data-pos="right"] { top: 50%; transform: translateY(-50%) }
+.geo-dot small[data-pos="left"] { left: auto; right: calc(100% + 5px) }
+.geo-dot small[data-pos="right"] { left: calc(100% + 5px) }
